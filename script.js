@@ -239,8 +239,7 @@ function finish() {
 async function buyHardcore() {
   if (!tg) return;
   try {
-    // ЗАМЕНИТЕ ССЫЛКУ НИЖЕ НА ВАШ СЕРВИС НА RENDER
-    const response = await fetch('ССЫЛКА_НА_ВАШ_RENDER/create-invoice', { method: 'POST' });
+    const response = await fetch('https://miniature-happiness.onrender.com/create-invoice', { method: 'POST' });
     const data = await response.json();
     if (data.ok) {
       tg.openInvoice(data.link, (status) => {
@@ -274,5 +273,4 @@ if (tg) {
     });
 }
 
-// Кнопка покупки на сайте
 $('btnBuy').addEventListener('click', () => buyHardcore());
