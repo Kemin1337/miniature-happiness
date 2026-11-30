@@ -67,6 +67,7 @@
 <div class="game">
   <h1>Треш-тест <span>для пар</span></h1>
   <div class="subtitle">гигиена · границы · доверие · измена · деньги</div>
+  
   <div id="startScreen" class="screen active">
     <div class="rules">
       <b>Правила:</b><br>• Отвечайте по очереди и не подглядывайте друг за другом.<br>• После второго ответа вы увидите, совпали вы или нет.<br>• Совпало — +1 балл паре. Разошлось — бонус-вопрос «А если бы...».<br>• <b>Стоп-слово</b> — кнопка «Стоп», вопрос пропускается без штрафа.<br>• <span class="warn">Важно:</span> вопросы про измену, деньги и семью — это игра, а не проверка. Отвечайте честно, но не превращайте это в ссору.
@@ -78,6 +79,7 @@
     </div>
     <button class="buy-btn" id="btnBuy">⭐ Купить полную версию (заглушка)</button>
   </div>
+
   <div id="gameScreen" class="screen">
     <div class="progress"><span id="qCounter">1 / 10</span><div class="bar"><span id="progressBar" style="width:10%"></span></div><span id="scoreCounter">0 совп.</span></div>
     <div class="question-card"><div class="question-badge" id="qBadge">разминка</div><div class="question-text" id="questionText"></div></div>
@@ -85,6 +87,7 @@
     <div class="answers"><button class="answer-btn yes" id="btnYes">ДА</button><button class="answer-btn no" id="btnNo">НЕТ</button></div>
     <button class="stop-btn" id="btnStop">⏭ Стоп-слово — пропустить вопрос</button>
   </div>
+
   <div id="resultScreen" class="screen">
     <div class="result-card"><div class="big">Ответы:</div><div style="margin:8px 0; color: var(--muted);" id="answersReveal"></div><div class="match" id="matchResult"></div></div>
     <div class="bonus" id="bonusBlock" style="display:none;">
@@ -94,6 +97,7 @@
     </div>
     <button class="next-btn" id="btnNext">Дальше →</button>
   </div>
+
   <div id="finalScreen" class="screen">
     <h1 style="font-size:1.4rem; margin-bottom:16px;">Итог игры</h1>
     <div class="final-stats">
@@ -105,9 +109,8 @@
     <button class="next-btn" id="btnRestart">Играть снова</button>
   </div>
 </div>
-
 <script>
-const tg = window.Telegram?.WebApp; if (tg) { tg.ready(); tg.expand(); }
+  const tg = window.Telegram?.WebApp; if (tg) { tg.ready(); tg.expand(); }
 const Q = {
   light: [
     { t: "Ты бы допил воду из бутылки партнёра, если бы своей не было под рукой?", b: "быт", type: "hygiene" },
@@ -227,4 +230,8 @@ function answer(val) {
     const type = state.questions[state.idx].type || 'hygiene'; const pool = B[type] || B.hygiene;
     $('bonusQuestion').innerHTML = `${pool[Math.floor(Math.random() * pool.length)]}<small>Отвечает Игрок 1</small>`;
     $('bonusQuestion').dataset.turn = '1'; $('bonusResult').textContent = ''; $('bonusYes').disabled = false; $('bonusNo').disabled = false;
-    state.bonusAnswers = { 1: null, 2: null }; state.bonusDone = false
+    state.bonusAnswers = { 1: null, 2: null }; state.bonusDone = false;
+  } else {
+    $('bonusBlock').style.display = 'none';
+  }
+  $('btnStop').style.display = 'none'; show('result
