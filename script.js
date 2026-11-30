@@ -160,7 +160,6 @@ function bonusAnswer(val) {
 
 function next() {
   if (state.bonusActive && !state.bonusDone) { 
-      // Заменили confirm на Telegram-версию
       if (tg) {
           tg.showConfirm('Бонус-вопрос не доигран. Пропустить?', (ok) => {
               if (ok) { state.idx++; state.turn = 1; if (state.idx >= state.questions.length) finish(); else renderQuestion(); }
@@ -202,16 +201,8 @@ $('bonusYes').addEventListener('click', () => bonusAnswer(true));
 $('bonusNo').addEventListener('click', () => bonusAnswer(false));
 $('btnRestart').addEventListener('click', () => show('startScreen'));
 
-// Кнопка "В главное меню" на экране результатов
-$('btnMenu1').addEventListener('click', () => { 
-    if (tg) {
-        tg.showConfirm('Выйти в главное меню? Прогресс потеряется.', (ok) => {
-            if (ok) show('startScreen');
-        });
-    } else {
-        if (confirm('Выйти в главное меню? Прогресс потеряется.')) show('startScreen'); 
-    }
-});
+// Кнопка "В главное меню" на экране результатов — БЕЗ подтверждения
+$('btnMenu1').addEventListener('click', () => show('startScreen'));
 
 // Кнопка "В главное меню" на экране итогов
 $('btnMenu2').addEventListener('click', () => show('startScreen'));
