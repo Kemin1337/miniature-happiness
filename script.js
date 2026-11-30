@@ -92,21 +92,10 @@ const BOSS = [
 ];
 
 const TRASH_TALK = [
-    "Ой, а мнения разошлись 😬",
-    "Это фиаско, братан 💀",
-    "Кто-то сейчас точно соврал 🤥",
-    "Ору, вы вообще не совпали 🤣",
-    "Ну и ну... Жесть! 🤦‍♂️",
-    "Кажется, кто-то спит на диване 🛋️",
-    "Рассинхрон detected 📉",
-    "А вы точно вместе? 🕵️‍♂️",
-    "Тут явно назревает спор 📝",
-    "Ой-ой, а ведь так хорошо начинали...",
-    "Ну, у каждого свои тараканы 🪳",
-    "Это недопонимание мы запомним! 👀",
-    "Ты сейчас серьезно? 😳",
-    "Мозговой штурм провален 🧠💥",
-    "Ловите кринж-момент (в хорошем смысле!)"
+    "Ой, а мнения разошлись 😬", "Это фиаско, братан 💀", "Кто-то сейчас точно соврал 🤥", "Ору, вы вообще не совпали 🤣",
+    "Ну и ну... Жесть! 🤦‍♂️", "Кажется, кто-то спит на диване 🛋️", "Рассинхрон detected 📉", "А вы точно вместе? 🕵️‍♂️",
+    "Тут явно назревает спор 📝", "Ой-ой, а ведь так хорошо начинали...", "Ну, у каждого свои тараканы 🪳", "Это недопонимание мы запомним! 👀",
+    "Ты сейчас серьезно? 😳", "Мозговой штурм провален 🧠💥", "Ловите кринж-момент (в хорошем смысле!)"
 ];
 
 const TITLES = [
@@ -122,28 +111,18 @@ const $ = id => document.getElementById(id);
 const show = id => { 
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active')); 
     $(id).classList.add('active'); 
-    
     if (tg) {
-        if (id === 'startScreen') {
-            tg.BackButton.hide();
-        } else {
-            tg.BackButton.show();
-        }
+        if (id === 'startScreen') { tg.BackButton.hide(); } else { tg.BackButton.show(); }
     }
 };
 
 function startGame(mode) {
-  // Проверка оплаты для Хардкора
   if (mode === 'hard') {
     const isPaid = localStorage.getItem('hardcore_paid') === 'true';
-    
     if (!isPaid) {
       if (tg) {
         tg.showConfirm('Режим «Хардкор» платный (149 Stars). Хотите купить?', (ok) => {
-          if (ok) {
-            tg.openTelegramLink('https://t.me/TreshCheckBot');
-            tg.showAlert('В боте нажмите «Купить Хардкор за 149 Stars». После оплаты возвращайтесь в игру.');
-          }
+          if (ok) buyHardcore();
         });
       } else {
         alert('Режим «Хардкор» платный. Откройте бота @TreshCheckBot и купите доступ.');
@@ -151,7 +130,6 @@ function startGame(mode) {
       return; 
     }
   }
-
   const qs = [...Q[mode]]; if (mode === 'hard') qs.push(...BOSS);
   state = { mode, questions: qs, idx: 0, turn: 1, answers: { 1: null, 2: null }, matches: 0, played: 0, brave: { 1: 0, 2: 0 }, disputed: [], bonusActive: false, bonusDone: false, bonusAnswers: { 1: null, 2: null }, skipped: 0 };
   show('gameScreen'); renderQuestion();
@@ -176,14 +154,9 @@ function answer(val) {
   }
   state.answers[2] = val; state.played++;
   if (state.answers[1] === true) state.brave[1]++; if (state.answers[2] === true) state.brave[2]++;
-  
   const match = state.answers[1] === state.answers[2];
   
-  if (match) {
-      state.matches++;
-  } else {
-      state.disputed.push({ q: state.questions[state.idx].t, a1: state.answers[1], a2: state.answers[2], type: state.questions[state.idx].type });
-  }
+  if (match) { state.matches++; } else { state.disputed.push({ q: state.questions[state.idx].t, a1: state.answers[1], a2: state.answers[2], type: state.questions[state.idx].type }); }
   
   $('answersReveal').innerHTML = `Игрок 1: <b style="color:${state.answers[1] ? 'var(--yes)' : 'var(--no)'}">${state.answers[1] ? 'ДА' : 'НЕТ'}</b> &nbsp;·&nbsp; Игрок 2: <b style="color:${state.answers[2] ? 'var(--yes)' : 'var(--no)'}">${state.answers[2] ? 'ДА' : 'НЕТ'}</b>`;
   
@@ -197,7 +170,6 @@ function answer(val) {
       $('matchResult').className = 'match no';
       $('matchResult').style.fontSize = '1.2rem'; 
   }
-  
   $('scoreCounter').textContent = `${state.matches} совп.`;
   
   if (!match) {
@@ -206,9 +178,7 @@ function answer(val) {
     $('bonusQuestion').innerHTML = `${pool[Math.floor(Math.random() * pool.length)]}<small>Отвечает Игрок 1</small>`;
     $('bonusQuestion').dataset.turn = '1'; $('bonusResult').textContent = ''; $('bonusYes').disabled = false; $('bonusNo').disabled = false;
     state.bonusAnswers = { 1: null, 2: null }; state.bonusDone = false;
-  } else { 
-      $('bonusBlock').style.display = 'none'; 
-  }
+  } else { $('bonusBlock').style.display = 'none'; }
   $('btnStop').style.display = 'none'; show('resultScreen');
 }
 
@@ -229,13 +199,8 @@ function bonusAnswer(val) {
 
 function next() {
   if (state.bonusActive && !state.bonusDone) { 
-      if (tg) {
-          tg.showConfirm('Бонус-вопрос не доигран. Пропустить?', (ok) => {
-              if (ok) { state.idx++; state.turn = 1; if (state.idx >= state.questions.length) finish(); else renderQuestion(); }
-          });
-      } else {
-          if (confirm('Бонус-вопрос не доигран. Пропустить?')) { state.idx++; state.turn = 1; if (state.idx >= state.questions.length) finish(); else renderQuestion(); }
-      }
+      if (tg) { tg.showConfirm('Бонус-вопрос не доигран. Пропустить?', (ok) => { if (ok) { state.idx++; state.turn = 1; if (state.idx >= state.questions.length) finish(); else renderQuestion(); } }); } 
+      else { if (confirm('Бонус-вопрос не доигран. Пропустить?')) { state.idx++; state.turn = 1; if (state.idx >= state.questions.length) finish(); else renderQuestion(); } }
       return; 
   }
   state.idx++; state.turn = 1;
@@ -245,14 +210,9 @@ function next() {
 function finish() {
   $('finalMatch').textContent = state.matches; $('finalTotal').textContent = state.played;
   $('finalBrave1').textContent = state.brave[1]; $('finalBrave2').textContent = state.brave[2];
-  
   let percent = Math.round((state.matches / state.played) * 100);
-  let verdict = '';
-  
   let titleData = TITLES.find(t => percent >= t.min) || TITLES[TITLES.length - 1];
-  verdict = `<b>${titleData.title}</b><br><span style="font-size: 0.9rem; color: var(--muted);">${titleData.desc}</span>`;
-  
-  $('braveVerdict').innerHTML = verdict;
+  $('braveVerdict').innerHTML = `<b>${titleData.title}</b><br><span style="font-size: 0.9rem; color: var(--muted);">${titleData.desc}</span>`;
   
   const painful = state.disputed.filter(d => d.type === 'trust' || d.type === 'cheating' || d.type === 'money');
   const pool = painful.length ? painful : state.disputed;
@@ -268,19 +228,30 @@ function finish() {
   let shareBtn = document.getElementById('btnShare');
   if (!shareBtn) {
       shareBtn = document.createElement('a');
-      shareBtn.id = 'btnShare';
-      shareBtn.className = 'next-btn';
-      shareBtn.style.display = 'block';
-      shareBtn.style.textAlign = 'center';
-      shareBtn.style.textDecoration = 'none';
-      shareBtn.style.marginTop = '10px';
-      shareBtn.textContent = '🔥 Бросить вызов другу';
+      shareBtn.id = 'btnShare'; shareBtn.className = 'next-btn'; shareBtn.style.display = 'block'; shareBtn.style.textAlign = 'center'; shareBtn.style.textDecoration = 'none'; shareBtn.style.marginTop = '10px'; shareBtn.textContent = '🔥 Бросить вызов другу';
       const restartBtn = document.getElementById('btnRestart');
       restartBtn.parentNode.insertBefore(shareBtn, restartBtn);
   }
   shareBtn.href = shareUrl;
-
   show('finalScreen');
+}
+
+async function buyHardcore() {
+  if (!tg) return;
+  try {
+    // ЗАМЕНИТЕ ССЫЛКУ НИЖЕ НА ВАШ СЕРВИС НА RENDER
+    const response = await fetch('ССЫЛКА_НА_ВАШ_RENDER/create-invoice', { method: 'POST' });
+    const data = await response.json();
+    if (data.ok) {
+      tg.openInvoice(data.link, (status) => {
+        if (status === 'paid') {
+          tg.showAlert('Оплата прошла! Режим Хардкор разблокирован.');
+          localStorage.setItem('hardcore_paid', 'true');
+        } else if (status === 'cancelled') { tg.showAlert('Оплата отменена.'); } 
+        else { tg.showAlert('Ошибка оплаты. Попробуйте позже.'); }
+      });
+    } else { tg.showAlert('Ошибка: ' + (data.error || 'Не удалось создать счет')); }
+  } catch (err) { tg.showAlert('Ошибка сети. Попробуйте позже.'); }
 }
 
 document.querySelectorAll('.mode-btn').forEach(btn => btn.addEventListener('click', () => startGame(btn.dataset.mode)));
@@ -291,7 +262,6 @@ $('btnNext').addEventListener('click', next);
 $('bonusYes').addEventListener('click', () => bonusAnswer(true));
 $('bonusNo').addEventListener('click', () => bonusAnswer(false));
 $('btnRestart').addEventListener('click', () => show('startScreen'));
-
 $('btnMenu1').addEventListener('click', () => show('startScreen'));
 $('btnMenu2').addEventListener('click', () => show('startScreen'));
 
@@ -299,25 +269,4 @@ if (tg) {
     tg.BackButton.onClick(() => {
         const activeScreen = document.querySelector('.screen.active').id;
         if (activeScreen === 'gameScreen') {
-            tg.showConfirm('Вы уверены, что хотите выйти в меню? Прогресс текущей игры потеряется.', (ok) => {
-                if (ok) show('startScreen');
-            });
-        } else {
-            show('startScreen'); 
-        }
-    });
-}
-
-// Кнопка покупки на сайте — открывает чат с ботом
-$('btnBuy').addEventListener('click', () => {
-  if (tg) {
-    tg.openTelegramLink('https://t.me/TreshCheckBot');
-    tg.showAlert('Нажмите «Start» в боте, затем выберите «Купить Хардкор». Оплата произойдет в чате.');
-  } else {
-    alert('Откройте бота @TreshCheckBot в Telegram и нажмите «Купить Хардкор».');
-  }
-});
-
-// --- ТЕСТОВЫЙ РЕЖИМ ОПЛАТЫ ---
-// Раскомментируйте строку ниже, чтобы вручную разблокировать Хардкор для теста
-// localStorage.setItem('hardcore_paid', 'true');
+            tg.showConfirm('Вы уверены, что хотите выйти в
