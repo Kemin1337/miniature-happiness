@@ -4,40 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Треш-тест для пар</title>
-<!-- Подключаем SDK Telegram -->
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-  :root {
-    --bg: #1a1025;
-    --card: #2a1a3a;
-    --accent: #ff4d6d;
-    --accent2: #7b2cbf;
-    --text: #f0e6ff;
-    --muted: #b8a9d0;
-    --yes: #2ecc71;
-    --no: #e74c3c;
-  }
+  :root { --bg: #1a1025; --card: #2a1a3a; --accent: #ff4d6d; --accent2: #7b2cbf; --text: #f0e6ff; --muted: #b8a9d0; --yes: #2ecc71; --no: #e74c3c; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: 'Segoe UI', system-ui, sans-serif;
-    background: radial-gradient(circle at top, #2a1a3a, #1a1025 70%);
-    color: var(--text);
-    min-height: 100vh;
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    padding: 16px;
-  }
-  .game {
-    width: 100%;
-    max-width: 680px;
-    background: var(--card);
-    border-radius: 24px;
-    padding: 28px 24px;
-    box-shadow: 0 20px 60px rgba(0,0,0,.5);
-    border: 1px solid rgba(255,77,109,.2);
-    margin: 20px 0;
-  }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: radial-gradient(circle at top, #2a1a3a, #1a1025 70%); color: var(--text); min-height: 100vh; display: flex; justify-content: center; align-items: flex-start; padding: 16px; }
+  .game { width: 100%; max-width: 680px; background: var(--card); border-radius: 24px; padding: 28px 24px; box-shadow: 0 20px 60px rgba(0,0,0,.5); border: 1px solid rgba(255,77,109,.2); margin: 20px 0; }
   h1 { font-size: 1.6rem; text-align: center; margin-bottom: 8px; }
   h1 span { color: var(--accent); }
   .subtitle { text-align: center; color: var(--muted); font-size: .9rem; margin-bottom: 24px; }
@@ -95,80 +67,38 @@
 <div class="game">
   <h1>Треш-тест <span>для пар</span></h1>
   <div class="subtitle">гигиена · границы · доверие · измена · деньги</div>
-
-  <!-- СТАРТ -->
   <div id="startScreen" class="screen active">
     <div class="rules">
-      <b>Правила:</b><br>
-      • Отвечайте по очереди и не подглядывайте друг за другом.<br>
-      • После второго ответа вы увидите, совпали вы или нет.<br>
-      • Совпало — +1 балл паре. Разошлось — бонус-вопрос «А если бы...».<br>
-      • <b>Стоп-слово</b> — кнопка «Стоп», вопрос пропускается без штрафа.<br>
-      • <span class="warn">Важно:</span> вопросы про измену, деньги и семью — это игра, а не проверка. Отвечайте честно, но не превращайте это в ссору. Если тема слишком больная — жмите «Стоп».
+      <b>Правила:</b><br>• Отвечайте по очереди и не подглядывайте друг за другом.<br>• После второго ответа вы увидите, совпали вы или нет.<br>• Совпало — +1 балл паре. Разошлось — бонус-вопрос «А если бы...».<br>• <b>Стоп-слово</b> — кнопка «Стоп», вопрос пропускается без штрафа.<br>• <span class="warn">Важно:</span> вопросы про измену, деньги и семью — это игра, а не проверка. Отвечайте честно, но не превращайте это в ссору.
     </div>
     <div class="modes">
-      <button class="mode-btn" data-mode="light">
-        <span class="mode-title">🌿 Лайт</span>
-        <span class="mode-desc">10 вопросов: быт и гигиена. Смешно, но не противно.</span>
-      </button>
-      <button class="mode-btn" data-mode="standard">
-        <span class="mode-title">🔥 Стандарт</span>
-        <span class="mode-desc">20 вопросов: гигиена + границы и доверие.</span>
-      </button>
-      <button class="mode-btn" data-mode="hard">
-        <span class="mode-title">💀 Хардкор</span>
-        <span class="mode-desc">28 вопросов: треш, юмор, измена, деньги + «финальный босс».</span>
-      </button>
+      <button class="mode-btn" data-mode="light"><span class="mode-title">🌿 Лайт</span><span class="mode-desc">10 вопросов: быт и гигиена.</span></button>
+      <button class="mode-btn" data-mode="standard"><span class="mode-title">🔥 Стандарт</span><span class="mode-desc">20 вопросов: гигиена + границы.</span></button>
+      <button class="mode-btn" data-mode="hard"><span class="mode-title">💀 Хардкор</span><span class="mode-desc">28 вопросов: треш, юмор, измена, деньги + босс.</span></button>
     </div>
-    <!-- Кнопка покупки (заготовка) -->
     <button class="buy-btn" id="btnBuy">⭐ Купить полную версию (заглушка)</button>
   </div>
-
-  <!-- ИГРА -->
   <div id="gameScreen" class="screen">
-    <div class="progress">
-      <span id="qCounter">1 / 10</span>
-      <div class="bar"><span id="progressBar" style="width:10%"></span></div>
-      <span id="scoreCounter">0 совп.</span>
-    </div>
-    <div class="question-card">
-      <div class="question-badge" id="qBadge">разминка</div>
-      <div class="question-text" id="questionText"></div>
-    </div>
+    <div class="progress"><span id="qCounter">1 / 10</span><div class="bar"><span id="progressBar" style="width:10%"></span></div><span id="scoreCounter">0 совп.</span></div>
+    <div class="question-card"><div class="question-badge" id="qBadge">разминка</div><div class="question-text" id="questionText"></div></div>
     <div class="turn-indicator" id="turnIndicator">Отвечает <b>Игрок 1</b></div>
-    <div class="answers">
-      <button class="answer-btn yes" id="btnYes">ДА</button>
-      <button class="answer-btn no" id="btnNo">НЕТ</button>
-    </div>
+    <div class="answers"><button class="answer-btn yes" id="btnYes">ДА</button><button class="answer-btn no" id="btnNo">НЕТ</button></div>
     <button class="stop-btn" id="btnStop">⏭ Стоп-слово — пропустить вопрос</button>
   </div>
-
-  <!-- РЕЗУЛЬТАТ ВОПРОСА -->
   <div id="resultScreen" class="screen">
-    <div class="result-card">
-      <div class="big">Ответы:</div>
-      <div style="margin:8px 0; color: var(--muted);" id="answersReveal"></div>
-      <div class="match" id="matchResult"></div>
-    </div>
+    <div class="result-card"><div class="big">Ответы:</div><div style="margin:8px 0; color: var(--muted);" id="answersReveal"></div><div class="match" id="matchResult"></div></div>
     <div class="bonus" id="bonusBlock" style="display:none;">
       <div class="bonus-q" id="bonusQuestion"></div>
-      <div class="answers">
-        <button class="answer-btn yes" id="bonusYes">ДА</button>
-        <button class="answer-btn no" id="bonusNo">НЕТ</button>
-      </div>
+      <div class="answers"><button class="answer-btn yes" id="bonusYes">ДА</button><button class="answer-btn no" id="bonusNo">НЕТ</button></div>
       <div id="bonusResult" style="text-align:center; margin-top:12px; font-weight:700;"></div>
     </div>
     <button class="next-btn" id="btnNext">Дальше →</button>
   </div>
-
-  <!-- ФИНАЛ -->
   <div id="finalScreen" class="screen">
     <h1 style="font-size:1.4rem; margin-bottom:16px;">Итог игры</h1>
     <div class="final-stats">
-      <div class="stat"><div class="val" id="finalMatch">0</div><div class="lbl">совпадений</div></div>
-      <div class="stat"><div class="val" id="finalTotal">0</div><div class="lbl">вопросов сыграно</div></div>
-      <div class="stat"><div class="val" id="finalBrave1">0</div><div class="lbl">«да» у Игрока 1</div></div>
-      <div class="stat"><div class="val" id="finalBrave2">0</div><div class="lbl">«да» у Игрока 2</div></div>
+      <div class="stat"><div class="val" id="finalMatch">0</div><div class="lbl">совпадений</div></div><div class="stat"><div class="val" id="finalTotal">0</div><div class="lbl">вопросов</div></div>
+      <div class="stat"><div class="val" id="finalBrave1">0</div><div class="lbl">«да» у Игрока 1</div></div><div class="stat"><div class="val" id="finalBrave2">0</div><div class="lbl">«да» у Игрока 2</div></div>
     </div>
     <div id="braveVerdict" style="text-align:center; margin-bottom:16px; font-size:1rem;"></div>
     <div class="disputed" id="disputedBlock" style="display:none;"></div>
@@ -177,14 +107,8 @@
 </div>
 
 <script>
-// Инициализация Telegram
-const tg = window.Telegram?.WebApp;
-if (tg) {
-  tg.ready();
-  tg.expand();
-}
-
-const QUESTIONS = {
+const tg = window.Telegram?.WebApp; if (tg) { tg.ready(); tg.expand(); }
+const Q = {
   light: [
     { t: "Ты бы допил воду из бутылки партнёра, если бы своей не было под рукой?", b: "быт", type: "hygiene" },
     { t: "Ты бы доел за партнёром с его тарелки, даже если он уже ел и оставил недоеденное?", b: "быт", type: "hygiene" },
@@ -253,119 +177,54 @@ const QUESTIONS = {
     { t: "Ты бы простил партнёру крупный долг, если бы он не смог его вернуть?", b: "деньги", type: "money" }
   ]
 };
-
-const BONUS = {
-  hygiene: [
-    "А если бы за это давали 1000 рублей?",
-    "А если бы от этого зависело свидание мечты?",
-    "А если бы партнёр очень попросил?",
-    "А если бы никто никогда не узнал?",
-    "А если бы это нужно было сделать, чтобы спасти отпуск?"
-  ],
-  trust: [
-    "А если бы это было один раз и больше никогда?",
-    "А если бы партнёр поклялся, что это была ошибка?",
-    "А если бы вы были вместе уже десять лет?",
-    "А если бы у вас были дети?",
-    "А если бы он сам предложил рассказать всё с самого начала?"
-  ],
-  cheating: [
-    "А если бы это было один раз и по пьяни?",
-    "А если бы партнёр сам во всём признался?",
-    "А если бы вы были вместе уже десять лет?",
-    "А если бы у вас были дети?",
-    "А если бы он согласился на семейную терапию?"
-  ],
-  money: [
-    "А если бы сумма была в десять раз больше?",
-    "А если бы от этого зависела ваша квартира?",
-    "А если бы партнёр пообещал вернуть всё до копейки?",
-    "А если бы об этом узнали ваши родители?"
-  ],
-  humor: [
-    "А если бы это было на видео?",
-    "А если бы об этом узнали твои родители?",
-    "А если бы партнёр поставил тебе ультиматум?",
-    "А если бы это стало вашей фишкой в отношениях?"
-  ]
+const B = {
+  hygiene: ["А если бы за это давали 1000 рублей?", "А если бы от этого зависело свидание мечты?", "А если бы партнёр очень попросил?", "А если бы никто никогда не узнал?", "А если бы это нужно было сделать, чтобы спасти отпуск?"],
+  trust: ["А если бы это было один раз и больше никогда?", "А если бы партнёр поклялся, что это была ошибка?", "А если бы вы были вместе уже десять лет?", "А если бы у вас были дети?", "А если бы он сам предложил рассказать всё с самого начала?"],
+  cheating: ["А если бы это было один раз и по пьяни?", "А если бы партнёр сам во всём признался?", "А если бы вы были вместе уже десять лет?", "А если бы у вас были дети?", "А если бы он согласился на семейную терапию?"],
+  money: ["А если бы сумма была в десять раз больше?", "А если бы от этого зависела ваша квартира?", "А если бы партнёр пообещал вернуть всё до копейки?", "А если бы об этом узнали ваши родители?"],
+  humor: ["А если бы это было на видео?", "А если бы об этом узнали твои родители?", "А если бы партнёр поставил тебе ультиматум?", "А если бы это стало вашей фишкой в отношениях?"]
 };
-
 const BOSS = [
-  { t: "Ты бы простил партнёру измену, если бы узнал об этом от друзей, а не от него?", b: "финальный босс", type: "cheating" },
-  { t: "Ты бы остался с партнёром, если бы он сказал, что больше не любит тебя, но хочет попробовать всё наладить?", b: "финальный босс", type: "trust" },
-  { t: "Ты бы отпустил партнёра, если бы он захотел пожить отдельно «на время», чтобы разобраться в себе?", b: "финальный босс", type: "trust" },
-  { t: "Ты бы простил партнёру измену, если бы это было на видео и все ваши друзья уже видели?", b: "финальный босс", type: "cheating" }
+  { t: "Ты бы простил партнёру измену, если бы узнал об этом от друзей, а не от него?", b: "босс", type: "cheating" },
+  { t: "Ты бы остался с партнёром, если бы он сказал, что больше не любит тебя, но хочет попробовать всё наладить?", b: "босс", type: "trust" },
+  { t: "Ты бы отпустил партнёра, если бы он захотел пожить отдельно «на время», чтобы разобраться в себе?", b: "босс", type: "trust" },
+  { t: "Ты бы простил партнёру измену, если бы это было на видео и все ваши друзья уже видели?", b: "босс", type: "cheating" }
 ];
-
 let state = {};
 const $ = id => document.getElementById(id);
-const show = id => {
-  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-  $(id).classList.add('active');
-};
+const show = id => { document.querySelectorAll('.screen').forEach(s => s.classList.remove('active')); $(id).classList.add('active'); };
 
 function startGame(mode) {
-  const qs = [...QUESTIONS[mode]];
-  if (mode === 'hard') qs.push(...BOSS);
-  state = {
-    mode, questions: qs, idx: 0, turn: 1,
-    answers: { 1: null, 2: null },
-    matches: 0, played: 0,
-    brave: { 1: 0, 2: 0 },
-    disputed: [],
-    bonusActive: false, bonusDone: false,
-    bonusAnswers: { 1: null, 2: null },
-    skipped: 0
-  };
-  show('gameScreen');
-  renderQuestion();
+  const qs = [...Q[mode]]; if (mode === 'hard') qs.push(...BOSS);
+  state = { mode, questions: qs, idx: 0, turn: 1, answers: { 1: null, 2: null }, matches: 0, played: 0, brave: { 1: 0, 2: 0 }, disputed: [], bonusActive: false, bonusDone: false, bonusAnswers: { 1: null, 2: null }, skipped: 0 };
+  show('gameScreen'); renderQuestion();
 }
-
 function renderQuestion() {
   const q = state.questions[state.idx];
   $('qCounter').textContent = `${state.idx + 1} / ${state.questions.length}`;
   $('progressBar').style.width = `${(state.idx / state.questions.length) * 100}%`;
   $('scoreCounter').textContent = `${state.matches} совп.`;
-  $('qBadge').textContent = q.b;
-  $('questionText').textContent = q.t;
+  $('qBadge').textContent = q.b; $('questionText').textContent = q.t;
   $('turnIndicator').innerHTML = `Отвечает <b>Игрок ${state.turn}</b>`;
-  $('btnYes').disabled = false;
-  $('btnNo').disabled = false;
-  $('btnStop').style.display = 'block';
-  state.answers = { 1: null, 2: null };
-  state.bonusActive = false;
-  state.bonusDone = false;
-  show('gameScreen');
+  $('btnYes').disabled = false; $('btnNo').disabled = false; $('btnStop').style.display = 'block';
+  state.answers = { 1: null, 2: null }; state.bonusActive = false; state.bonusDone = false; show('gameScreen');
 }
-
 function answer(val) {
   if (state.turn === 1) {
-    state.answers[1] = val;
-    state.turn = 2;
-    $('turnIndicator').innerHTML = `Отвечает <b>Игрок 2</b>`;
-    $('btnYes').disabled = true;
-    $('btnNo').disabled = true;
-    setTimeout(() => { $('btnYes').disabled = false; $('btnNo').disabled = false; }, 300);
-    return;
+    state.answers[1] = val; state.turn = 2; $('turnIndicator').innerHTML = `Отвечает <b>Игрок 2</b>`;
+    $('btnYes').disabled = true; $('btnNo').disabled = true;
+    setTimeout(() => { $('btnYes').disabled = false; $('btnNo').disabled = false; }, 300); return;
   }
-  state.answers[2] = val;
-  state.played++;
-  if (state.answers[1] === true) state.brave[1]++;
-  if (state.answers[2] === true) state.brave[2]++;
-
+  state.answers[2] = val; state.played++;
+  if (state.answers[1] === true) state.brave[1]++; if (state.answers[2] === true) state.brave[2]++;
   const match = state.answers[1] === state.answers[2];
-  if (match) state.matches++;
-  else state.disputed.push({ q: state.questions[state.idx].t, a1: state.answers[1], a2: state.answers[2], type: state.questions[state.idx].type });
-
-  $('answersReveal').innerHTML =
-    `Игрок 1: <b style="color:${state.answers[1] ? 'var(--yes)' : 'var(--no)'}">${state.answers[1] ? 'ДА' : 'НЕТ'}</b> &nbsp;·&nbsp; ` +
-    `Игрок 2: <b style="color:${state.answers[2] ? 'var(--yes)' : 'var(--no)'}">${state.answers[2] ? 'ДА' : 'НЕТ'}</b>`;
-  $('matchResult').textContent = match ? 'СОВПАЛО +1' : 'РАЗОШЛОСЬ';
-  $('matchResult').className = 'match ' + (match ? 'yes' : 'no');
+  if (match) state.matches++; else state.disputed.push({ q: state.questions[state.idx].t, a1: state.answers[1], a2: state.answers[2], type: state.questions[state.idx].type });
+  $('answersReveal').innerHTML = `Игрок 1: <b style="color:${state.answers[1] ? 'var(--yes)' : 'var(--no)'}">${state.answers[1] ? 'ДА' : 'НЕТ'}</b> &nbsp;·&nbsp; Игрок 2: <b style="color:${state.answers[2] ? 'var(--yes)' : 'var(--no)'}">${state.answers[2] ? 'ДА' : 'НЕТ'}</b>`;
+  $('matchResult').textContent = match ? 'СОВПАЛО +1' : 'РАЗОШЛОСЬ'; $('matchResult').className = 'match ' + (match ? 'yes' : 'no');
   $('scoreCounter').textContent = `${state.matches} совп.`;
-
   if (!match) {
-    state.bonusActive = true;
-    $('bonusBlock').style.display = 'block';
-    const type = state.questions[state.idx].type || 'hygiene';
-   
+    state.bonusActive = true; $('bonusBlock').style.display = 'block';
+    const type = state.questions[state.idx].type || 'hygiene'; const pool = B[type] || B.hygiene;
+    $('bonusQuestion').innerHTML = `${pool[Math.floor(Math.random() * pool.length)]}<small>Отвечает Игрок 1</small>`;
+    $('bonusQuestion').dataset.turn = '1'; $('bonusResult').textContent = ''; $('bonusYes').disabled = false; $('bonusNo').disabled = false;
+    state.bonusAnswers = { 1: null, 2: null }; state.bonusDone = false
