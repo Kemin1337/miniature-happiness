@@ -1,4 +1,9 @@
-const tg = window.Telegram?.WebApp; if (tg) { tg.ready(); tg.expand(); }
+const tg = window.Telegram?.WebApp; 
+if (tg) { 
+    tg.ready(); 
+    tg.expand(); 
+}
+
 const Q = {
   light: [
     { t: "Ты бы допил воду из бутылки партнёра, если бы своей не было под рукой?", b: "быт", type: "hygiene" },
@@ -81,15 +86,30 @@ const BOSS = [
   { t: "Ты бы отпустил партнёра, если бы он захотел пожить отдельно «на время», чтобы разобраться в себе?", b: "босс", type: "trust" },
   { t: "Ты бы простил партнёру измену, если бы это было на видео и все ваши друзья уже видели?", b: "босс", type: "cheating" }
 ];
+
 let state = {};
 const $ = id => document.getElementById(id);
-const show = id => { document.querySelectorAll('.screen').forEach(s => s.classList.remove('active')); $(id).classList.add('active'); };
+
+const show = id => { 
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active')); 
+    $(id).classList.add('active'); 
+    
+    // Логика для нативной кнопки "Назад" в Telegram
+    if (tg) {
+        if (id === 'startScreen') {
+            tg.BackButton.hide();
+        } else {
+            tg.BackButton.show();
+        }
+    }
+};
 
 function startGame(mode) {
   const qs = [...Q[mode]]; if (mode === 'hard') qs.push(...BOSS);
   state = { mode, questions: qs, idx: 0, turn: 1, answers: { 1: null, 2: null }, matches: 0, played: 0, brave: { 1: 0, 2: 0 }, disputed: [], bonusActive: false, bonusDone: false, bonusAnswers: { 1: null, 2: null }, skipped: 0 };
   show('gameScreen'); renderQuestion();
 }
+
 function renderQuestion() {
   const q = state.questions[state.idx];
   $('qCounter').textContent = `${state.idx + 1} / ${state.questions.length}`;
@@ -100,6 +120,7 @@ function renderQuestion() {
   $('btnYes').disabled = false; $('btnNo').disabled = false; $('btnStop').style.display = 'block';
   state.answers = { 1: null, 2: null }; state.bonusActive = false; state.bonusDone = false; show('gameScreen');
 }
+
 function answer(val) {
   if (state.turn === 1) {
     state.answers[1] = val; state.turn = 2; $('turnIndicator').innerHTML = `Отвечает <b>Игрок 2</b>`;
@@ -122,6 +143,7 @@ function answer(val) {
   } else { $('bonusBlock').style.display = 'none'; }
   $('btnStop').style.display = 'none'; show('resultScreen');
 }
+
 function bonusAnswer(val) {
   if (!state.bonusActive) return;
   const turn = $('bonusQuestion').dataset.turn;
@@ -136,11 +158,13 @@ function bonusAnswer(val) {
   $('bonusResult').innerHTML = same ? '<span style="color:var(--yes)">Бонус: совпало! +1 к взаимопониманию</span>' : '<span style="color:var(--accent)">Бонус: тоже разошлись — зато честно</span>';
   $('bonusYes').disabled = true; $('bonusNo').disabled = true; state.bonusDone = true;
 }
+
 function next() {
   if (state.bonusActive && !state.bonusDone) { if (!confirm('Бонус-вопрос не доигран. Пропустить?')) return; }
   state.idx++; state.turn = 1;
   if (state.idx >= state.questions.length) finish(); else renderQuestion();
 }
+
 function finish() {
   $('finalMatch').textContent = state.matches; $('finalTotal').textContent = state.played;
   $('finalBrave1').textContent = state.brave[1]; $('finalBrave2').textContent = state.brave[2];
@@ -158,6 +182,8 @@ function finish() {
   } else { $('disputedBlock').style.display = 'none'; }
   show('finalScreen');
 }
+
+// Обработчики событий
 document.querySelectorAll('.mode-btn').forEach(btn => btn.addEventListener('click', () => startGame(btn.dataset.mode)));
 $('btnYes').addEventListener('click', () => answer(true));
 $('btnNo').addEventListener('click', () => answer(false));
@@ -166,6 +192,26 @@ $('btnNext').addEventListener('click', next);
 $('bonusYes').addEventListener('click', () => bonusAnswer(true));
 $('bonusNo').addEventListener('click', () => bonusAnswer(false));
 $('btnRestart').addEventListener('click', () => show('startScreen'));
+
+// Наша новая кнопка меню
+$('btnMenu1').addEventListener('click', () => { if (confirm('Выйти в главное меню? Прогресс потеряется.')) show('startScreen'); });
+$('btnMenu2').addEventListener('click', () => show('startScreen'));
+
+// Нативная кнопка "Назад" в Telegram
+if (tg) {
+    tg.BackButton.onClick(() => {
+        const activeScreen = document.querySelector('.screen.active').id;
+        if (activeScreen === 'gameScreen') {
+            if (confirm('Вы уверены, что хотите выйти в меню? Прогресс текущей игры потеряется.')) {
+                show('startScreen');
+            }
+        } else {
+            show('startScreen'); 
+        }
+    });
+}
+
+// Кнопка покупки
 $('btnBuy').addEventListener('click', () => {
   if (tg) tg.showAlert('Здесь будет покупка полной версии за Telegram Stars. Функция в разработке!');
   else alert('Здесь будет покупка полной версии за Telegram Stars. Функция в разработке!');
