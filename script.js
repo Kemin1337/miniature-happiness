@@ -94,7 +94,6 @@ const show = id => {
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active')); 
     $(id).classList.add('active'); 
     
-    // Логика для нативной кнопки "Назад" в Telegram
     if (tg) {
         if (id === 'startScreen') {
             tg.BackButton.hide();
@@ -160,7 +159,17 @@ function bonusAnswer(val) {
 }
 
 function next() {
-  if (state.bonusActive && !state.bonusDone) { if (!confirm('Бонус-вопрос не доигран. Пропустить?')) return; }
+  if (state.bonusActive && !state.bonusDone) { 
+      // Заменили confirm на Telegram-версию
+      if (tg) {
+          tg.showConfirm('Бонус-вопрос не доигран. Пропустить?', (ok) => {
+              if (ok) { state.idx++; state.turn = 1; if (state.idx >= state.questions.length) finish(); else renderQuestion(); }
+          });
+      } else {
+          if (confirm('Бонус-вопрос не доигран. Пропустить?')) { state.idx++; state.turn = 1; if (state.idx >= state.questions.length) finish(); else renderQuestion(); }
+      }
+      return; 
+  }
   state.idx++; state.turn = 1;
   if (state.idx >= state.questions.length) finish(); else renderQuestion();
 }
@@ -193,8 +202,18 @@ $('bonusYes').addEventListener('click', () => bonusAnswer(true));
 $('bonusNo').addEventListener('click', () => bonusAnswer(false));
 $('btnRestart').addEventListener('click', () => show('startScreen'));
 
-// Наша новая кнопка меню
-$('btnMenu1').addEventListener('click', () => { if (confirm('Выйти в главное меню? Прогресс потеряется.')) show('startScreen'); });
+// Кнопка "В главное меню" на экране результатов
+$('btnMenu1').addEventListener('click', () => { 
+    if (tg) {
+        tg.showConfirm('Выйти в главное меню? Прогресс потеряется.', (ok) => {
+            if (ok) show('startScreen');
+        });
+    } else {
+        if (confirm('Выйти в главное меню? Прогресс потеряется.')) show('startScreen'); 
+    }
+});
+
+// Кнопка "В главное меню" на экране итогов
 $('btnMenu2').addEventListener('click', () => show('startScreen'));
 
 // Нативная кнопка "Назад" в Telegram
@@ -202,9 +221,9 @@ if (tg) {
     tg.BackButton.onClick(() => {
         const activeScreen = document.querySelector('.screen.active').id;
         if (activeScreen === 'gameScreen') {
-            if (confirm('Вы уверены, что хотите выйти в меню? Прогресс текущей игры потеряется.')) {
-                show('startScreen');
-            }
+            tg.showConfirm('Вы уверены, что хотите выйти в меню? Прогресс текущей игры потеряется.', (ok) => {
+                if (ok) show('startScreen');
+            });
         } else {
             show('startScreen'); 
         }
