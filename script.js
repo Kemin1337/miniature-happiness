@@ -70,7 +70,11 @@ const Q = {
     { t: "Ты бы разрешил партнёру проверить твой телефон при тебе, если бы он очень попросил?", b: "доверие", type: "trust" },
     { t: "Ты бы простил партнёру флирт в переписке, если бы он сказал, что это была шутка?", b: "доверие", type: "trust" },
     { t: "Ты бы отдал партнёру всю зарплату, если бы он пообещал всё контролировать?", b: "деньги", type: "money" },
-    { t: "Ты бы простил партнёру крупный долг, если бы он не смог его вернуть?", b: "деньги", type: "money" }
+    { t: "Ты бы простил партнёру крупный долг, если бы он не смог его вернуть?", b: "деньги", type: "money" },
+    { t: "Ты бы простил партнёру измену, если бы узнал, что это был его бывший?", b: "хардкор", type: "cheating" },
+    { t: "Ты бы позволил партнёру проверять твой телефон каждый день, если бы он очень боялся?", b: "хардкор", type: "trust" },
+    { t: "Ты бы отдал все свои сбережения партнёру, если бы он поклялся, что это на «общее будущее»?", b: "хардкор", type: "money" },
+    { t: "Ты бы остался с партнёром, если бы узнал, что он врал тебе о своей работе?", b: "хардкор", type: "trust" }
   ]
 };
 const B = {
@@ -85,6 +89,31 @@ const BOSS = [
   { t: "Ты бы остался с партнёром, если бы он сказал, что больше не любит тебя, но хочет попробовать всё наладить?", b: "босс", type: "trust" },
   { t: "Ты бы отпустил партнёра, если бы он захотел пожить отдельно «на время», чтобы разобраться в себе?", b: "босс", type: "trust" },
   { t: "Ты бы простил партнёру измену, если бы это было на видео и все ваши друзья уже видели?", b: "босс", type: "cheating" }
+];
+
+const TRASH_TALK = [
+    "Ой, а мнения разошлись 😬",
+    "Это фиаско, братан 💀",
+    "Кто-то сейчас точно соврал 🤥",
+    "Ору, вы вообще не совпали 🤣",
+    "Ну и ну... Жесть! 🤦‍♂️",
+    "Кажется, кто-то спит на диване 🛋️",
+    "Рассинхрон detected 📉",
+    "А вы точно вместе? 🕵️‍♂️",
+    "Тут явно назревает спор 📝",
+    "Ой-ой, а ведь так хорошо начинали...",
+    "Ну, у каждого свои тараканы 🪳",
+    "Это недопонимание мы запомним! 👀",
+    "Ты сейчас серьезно? 😳",
+    "Мозговой штурм провален 🧠💥",
+    "Ловите кринж-момент (в хорошем смысле!)"
+];
+
+const TITLES = [
+    { min: 90, title: "Идеальные близнецы 👯‍♂️", desc: "Вы читаете мысли друг друга. Или просто одинаково врёте. Не важно, результат — топ!" },
+    { min: 70, title: "Крепкая команда 🤝", desc: "Вы знаете друг друга, но иногда всё равно удивляете. Это нормально, так даже интереснее!" },
+    { min: 50, title: "Работаем над отношениями 🛠", desc: "Есть над чем подумать. Возможно, вам стоит обсудить пару вопросов на досуге." },
+    { min: 0, title: "Вы вообще про одно? 🤯", desc: "Похоже, вы из разных вселенных. Самое время узнать друг друга заново!" }
 ];
 
 let state = {};
@@ -104,6 +133,24 @@ const show = id => {
 };
 
 function startGame(mode) {
+  // Проверка оплаты для Хардкора
+  if (mode === 'hard') {
+    const isPaid = localStorage.getItem('hardcore_paid') === 'true';
+    
+    if (!isPaid) {
+      if (tg) {
+        tg.showConfirm('Режим «Хардкор» платный (149 Stars). Хотите купить?', (ok) => {
+          if (ok) {
+            tg.showAlert('Оплата в боте: нажмите /start и выберите «Купить Хардкор». После оплаты возвращайтесь.');
+          }
+        });
+      } else {
+        alert('Режим «Хардкор» платный. Оплатите в боте.');
+      }
+      return; 
+    }
+  }
+
   const qs = [...Q[mode]]; if (mode === 'hard') qs.push(...BOSS);
   state = { mode, questions: qs, idx: 0, turn: 1, answers: { 1: null, 2: null }, matches: 0, played: 0, brave: { 1: 0, 2: 0 }, disputed: [], bonusActive: false, bonusDone: false, bonusAnswers: { 1: null, 2: null }, skipped: 0 };
   show('gameScreen'); renderQuestion();
@@ -128,18 +175,39 @@ function answer(val) {
   }
   state.answers[2] = val; state.played++;
   if (state.answers[1] === true) state.brave[1]++; if (state.answers[2] === true) state.brave[2]++;
+  
   const match = state.answers[1] === state.answers[2];
-  if (match) state.matches++; else state.disputed.push({ q: state.questions[state.idx].t, a1: state.answers[1], a2: state.answers[2], type: state.questions[state.idx].type });
+  
+  if (match) {
+      state.matches++;
+  } else {
+      state.disputed.push({ q: state.questions[state.idx].t, a1: state.answers[1], a2: state.answers[2], type: state.questions[state.idx].type });
+  }
+  
   $('answersReveal').innerHTML = `Игрок 1: <b style="color:${state.answers[1] ? 'var(--yes)' : 'var(--no)'}">${state.answers[1] ? 'ДА' : 'НЕТ'}</b> &nbsp;·&nbsp; Игрок 2: <b style="color:${state.answers[2] ? 'var(--yes)' : 'var(--no)'}">${state.answers[2] ? 'ДА' : 'НЕТ'}</b>`;
-  $('matchResult').textContent = match ? 'СОВПАЛО +1' : 'РАЗОШЛОСЬ'; $('matchResult').className = 'match ' + (match ? 'yes' : 'no');
+  
+  if (match) {
+      $('matchResult').textContent = 'СОВПАЛО +1';
+      $('matchResult').className = 'match yes';
+      $('matchResult').style.fontSize = '1.8rem';
+  } else {
+      const randomTrash = TRASH_TALK[Math.floor(Math.random() * TRASH_TALK.length)];
+      $('matchResult').textContent = randomTrash;
+      $('matchResult').className = 'match no';
+      $('matchResult').style.fontSize = '1.2rem'; 
+  }
+  
   $('scoreCounter').textContent = `${state.matches} совп.`;
+  
   if (!match) {
     state.bonusActive = true; $('bonusBlock').style.display = 'block';
     const type = state.questions[state.idx].type || 'hygiene'; const pool = B[type] || B.hygiene;
     $('bonusQuestion').innerHTML = `${pool[Math.floor(Math.random() * pool.length)]}<small>Отвечает Игрок 1</small>`;
     $('bonusQuestion').dataset.turn = '1'; $('bonusResult').textContent = ''; $('bonusYes').disabled = false; $('bonusNo').disabled = false;
     state.bonusAnswers = { 1: null, 2: null }; state.bonusDone = false;
-  } else { $('bonusBlock').style.display = 'none'; }
+  } else { 
+      $('bonusBlock').style.display = 'none'; 
+  }
   $('btnStop').style.display = 'none'; show('resultScreen');
 }
 
@@ -176,11 +244,15 @@ function next() {
 function finish() {
   $('finalMatch').textContent = state.matches; $('finalTotal').textContent = state.played;
   $('finalBrave1').textContent = state.brave[1]; $('finalBrave2').textContent = state.brave[2];
+  
+  let percent = Math.round((state.matches / state.played) * 100);
   let verdict = '';
-  if (state.brave[1] === state.brave[2]) verdict = 'Вы оба одинаково смелые — или одинаково осторожные.';
-  else if (state.brave[1] > state.brave[2]) verdict = 'Игрок 1 оказался смелее.';
-  else verdict = 'Игрок 2 оказался смелее.';
-  $('braveVerdict').textContent = verdict;
+  
+  let titleData = TITLES.find(t => percent >= t.min) || TITLES[TITLES.length - 1];
+  verdict = `<b>${titleData.title}</b><br><span style="font-size: 0.9rem; color: var(--muted);">${titleData.desc}</span>`;
+  
+  $('braveVerdict').innerHTML = verdict;
+  
   const painful = state.disputed.filter(d => d.type === 'trust' || d.type === 'cheating' || d.type === 'money');
   const pool = painful.length ? painful : state.disputed;
   if (pool.length) {
@@ -188,10 +260,28 @@ function finish() {
     $('disputedBlock').style.display = 'block';
     $('disputedBlock').innerHTML = `<b>Самый спорный вопрос:</b><div class="q">«${d.q}»</div>Игрок 1: <b>${d.a1 ? 'ДА' : 'НЕТ'}</b> · Игрок 2: <b>${d.a2 ? 'ДА' : 'НЕТ'}</b>`;
   } else { $('disputedBlock').style.display = 'none'; }
+  
+  const shareText = encodeURIComponent(`Мы прошли Треш-тест! 🔥\nНаш результат: ${percent}% совпадений (${state.matches} из ${state.played}).\nНаш титул: ${titleData.title}\n\nСлабо вас побить этот рекорд? 👇`);
+  const shareUrl = `https://t.me/share/url?url=https://t.me/TreshCheckBot&text=${shareText}`;
+  
+  let shareBtn = document.getElementById('btnShare');
+  if (!shareBtn) {
+      shareBtn = document.createElement('a');
+      shareBtn.id = 'btnShare';
+      shareBtn.className = 'next-btn';
+      shareBtn.style.display = 'block';
+      shareBtn.style.textAlign = 'center';
+      shareBtn.style.textDecoration = 'none';
+      shareBtn.style.marginTop = '10px';
+      shareBtn.textContent = '🔥 Бросить вызов другу';
+      const restartBtn = document.getElementById('btnRestart');
+      restartBtn.parentNode.insertBefore(shareBtn, restartBtn);
+  }
+  shareBtn.href = shareUrl;
+
   show('finalScreen');
 }
 
-// Обработчики событий
 document.querySelectorAll('.mode-btn').forEach(btn => btn.addEventListener('click', () => startGame(btn.dataset.mode)));
 $('btnYes').addEventListener('click', () => answer(true));
 $('btnNo').addEventListener('click', () => answer(false));
@@ -201,13 +291,9 @@ $('bonusYes').addEventListener('click', () => bonusAnswer(true));
 $('bonusNo').addEventListener('click', () => bonusAnswer(false));
 $('btnRestart').addEventListener('click', () => show('startScreen'));
 
-// Кнопка "В главное меню" на экране результатов — БЕЗ подтверждения
 $('btnMenu1').addEventListener('click', () => show('startScreen'));
-
-// Кнопка "В главное меню" на экране итогов
 $('btnMenu2').addEventListener('click', () => show('startScreen'));
 
-// Нативная кнопка "Назад" в Telegram
 if (tg) {
     tg.BackButton.onClick(() => {
         const activeScreen = document.querySelector('.screen.active').id;
@@ -221,8 +307,6 @@ if (tg) {
     });
 }
 
-// Кнопка покупки
-$('btnBuy').addEventListener('click', () => {
-  if (tg) tg.showAlert('Здесь будет покупка полной версии за Telegram Stars. Функция в разработке!');
-  else alert('Здесь будет покупка полной версии за Telegram Stars. Функция в разработке!');
-});
+// --- ТЕСТОВЫЙ РЕЖИМ ОПЛАТЫ ---
+// Раскомментируйте строку ниже, чтобы вручную разблокировать Хардкор для теста
+// localStorage.setItem('hardcore_paid', 'true');
