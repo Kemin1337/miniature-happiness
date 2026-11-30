@@ -6,7 +6,7 @@ import threading
 import os
 
 # ВАШИ ДАННЫЕ
-TOKEN = '9125431122:AAFWyVm6O6MAQlha-jQkND6ebqjBcltOWy'
+TOKEN = '9125431122:AAFWyVm6O6MAQlha-jQkND6ebqjBcltOWyg'
 # Токен, который выдаст BotFather после подключения ЮKassa (Payments -> Connect ЮKassa)
 PAYMENT_TOKEN = 'СЮДА_ВСТАВЬТЕ_ПЛАТЕЖНЫЙ_ТОКЕН_ЮKASSA'
 GAME_URL = 'https://kemin1337.github.io/miniature-happiness/'
