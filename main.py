@@ -13,7 +13,7 @@ def start_message(message):
     
     # Кнопки
     btn_play = InlineKeyboardButton(text='🚀 ИГРАТЬ (Треш-тест)', web_app=web_app)
-    btn_share = InlineKeyboardButton(text='📢 Поделиться с другом', url='https://t.me/share/url?url=https://t.me/TreshCheckBot&text=Го проверить наши отношения!')
+    btn_share = InlineKeyboardButton(text='📢 Поделиться с другом', url='https://t.me/share/url?url=https://t.me/TreshCheckBot&text=Го проверим наши отношения!')
     markup.add(btn_play)
     markup.add(btn_share)
 
@@ -28,7 +28,7 @@ def start_message(message):
                 photo=PHOTO_URL,
                 caption="Привет! Это *Треш-тест для пар* 🔥\n\n"
                         "Готовы проверить ваши границы, доверие и чувство юмора?\n"
-                        "Вас ждут 3 уровня сложности — от легкого флирта до настоящего треша! 😈\n\n"
+                        "Вас вопросы разного уровня сложности — от легкого флирта до настоящего треша! 😈\n\n"
                         "👇 *Жмите на кнопку ниже, чтобы начать!*",
                 reply_markup=markup,
                 parse_mode='Markdown'
