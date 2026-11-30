@@ -9,9 +9,56 @@
 </head>
 <body>
 <div class="game">
-  <h1>Треш-тест <span>для пар</span></h1>
-  <div class="subtitle">гигиена · границы · доверие · измена · деньги</div>
-  
-  <div id="startScreen" class="screen active">
-    <div class="rules">
-      <b>Правила:</b><br>• Отвечайте по очереди и не подглядывайте друг за другом.<br>• После второго ответа вы увидите, совпали вы или нет.<br>• Совпало — +1 балл паре. Разошлось — бонус-вопрос «А если бы...».<br>
+    <h1>Треш-тест <span>для пар</span></h1>
+    <div class="subtitle">гигиена · границы · доверие · измена · деньги</div>
+    
+    <!-- Экран старта -->
+    <div id="startScreen" class="screen active">
+        <div class="rules">
+            <b>Правила:</b><br>• Отвечайте по очереди и не подглядывайте друг за другом.<br>• После второго ответа вы увидите, совпали вы или нет.<br>• Совпало — +1 балл паре. Разошлось — бонус-вопрос «А если бы...».<br>• <b>Стоп-слово</b> — кнопка «Стоп», вопрос пропускается без штрафа.<br>• <span class="warn">Важно:</span> вопросы про измену, деньги и семью — это игра, а не проверка. Отвечайте честно, но не превращайте это в ссору.
+        </div>
+        <div class="modes">
+            <button class="mode-btn" data-mode="light"><span class="mode-title">🌿 Лайт</span><span class="mode-desc">10 вопросов: быт и гигиена.</span></button>
+            <button class="mode-btn" data-mode="standard"><span class="mode-title">🔥 Стандарт</span><span class="mode-desc">20 вопросов: гигиена + границы.</span></button>
+            <button class="mode-btn" data-mode="hard"><span class="mode-title">💀 Хардкор</span><span class="mode-desc">28 вопросов: треш, юмор, измена, деньги + босс.</span></button>
+        </div>
+        <button class="buy-btn" id="btnBuy">⭐ Купить полную версию (заглушка)</button>
+    </div>
+
+    <!-- Экран игры -->
+    <div id="gameScreen" class="screen">
+        <div class="progress"><span id="qCounter">1 / 10</span><div class="bar"><span id="progressBar" style="width:10%"></span></div><span id="scoreCounter">0 совп.</span></div>
+        <div class="question-card"><div class="question-badge" id="qBadge">разминка</div><div class="question-text" id="questionText"></div></div>
+        <div class="turn-indicator" id="turnIndicator">Отвечает <b>Игрок 1</b></div>
+        <div class="answers"><button class="answer-btn yes" id="btnYes">ДА</button><button class="answer-btn no" id="btnNo">НЕТ</button></div>
+        <button class="stop-btn" id="btnStop">⏭ Стоп-слово — пропустить вопрос</button>
+    </div>
+
+    <!-- Экран результата -->
+    <div id="resultScreen" class="screen">
+        <div class="result-card"><div class="big">Ответы:</div><div style="margin:8px 0; color: var(--muted);" id="answersReveal"></div><div class="match" id="matchResult"></div></div>
+        <div class="bonus" id="bonusBlock" style="display:none;">
+            <div class="bonus-q" id="bonusQuestion"></div>
+            <div class="answers"><button class="answer-btn yes" id="bonusYes">ДА</button><button class="answer-btn no" id="bonusNo">НЕТ</button></div>
+            <div id="bonusResult" style="text-align:center; margin-top:12px; font-weight:700;"></div>
+        </div>
+        <button class="next-btn" id="btnNext">Дальше →</button>
+    </div>
+
+    <!-- Экран итогов -->
+    <div id="finalScreen" class="screen">
+        <h1 style="font-size:1.4rem; margin-bottom:16px;">Итог игры</h1>
+        <div class="final-stats">
+            <div class="stat"><div class="val" id="finalMatch">0</div><div class="lbl">совпадений</div></div>
+            <div class="stat"><div class="val" id="finalTotal">0</div><div class="lbl">вопросов</div></div>
+            <div class="stat"><div class="val" id="finalBrave1">0</div><div class="lbl">«да» у Игрока 1</div></div>
+            <div class="stat"><div class="val" id="finalBrave2">0</div><div class="lbl">«да» у Игрока 2</div></div>
+        </div>
+        <div id="braveVerdict" style="text-align:center; margin-bottom:16px; font-size:1rem;"></div>
+        <div class="disputed" id="disputedBlock" style="display:none;"></div>
+        <button class="next-btn" id="btnRestart">Играть снова</button>
+    </div>
+</div>
+<script src="script.js"></script>
+</body>
+</html>
