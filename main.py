@@ -2,7 +2,7 @@ import telebot
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
 
 # ВАШ ТОКЕН
-TOKEN = 'СЮДА_ВСТАВЬТЕ_ВАШ_ТОКЕН'
+TOKEN = '9125431122:AAFWyVm6O6MAQlha-jQkND6ebqjBcltOWyg'
 bot = telebot.TeleBot(TOKEN)
 GAME_URL = 'https://kemin1337.github.io/miniature-happiness/'
 
