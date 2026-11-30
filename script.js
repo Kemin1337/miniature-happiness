@@ -269,4 +269,10 @@ if (tg) {
     tg.BackButton.onClick(() => {
         const activeScreen = document.querySelector('.screen.active').id;
         if (activeScreen === 'gameScreen') {
-            tg.showConfirm('Вы уверены, что хотите выйти в
+            tg.showConfirm('Вы уверены, что хотите выйти в меню? Прогресс текущей игры потеряется.', (ok) => { if (ok) show('startScreen'); });
+        } else { show('startScreen'); }
+    });
+}
+
+// Кнопка покупки на сайте
+$('btnBuy').addEventListener('click', () => buyHardcore());
