@@ -20,7 +20,7 @@ ADMIN_ID = int(_admin) if _admin.isdigit() else 0  # ваш Telegram ID (тол�
 SUPPORT = os.environ.get('SUPPORT_CONTACT', 'напишите администратору бота')
 
 GAME_URL = 'https://kemin1337.github.io/miniature-happiness/'
-PRICE_STARS = 149
+PRICE_STARS = 1
 INIT_DATA_MAX_AGE = 7 * 24 * 3600
 
 # Платные вопросы лучше хранить в переменной HARD_QUESTIONS_JSON на Render, а не в публичном репозитории.
