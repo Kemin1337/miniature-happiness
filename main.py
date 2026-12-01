@@ -123,7 +123,7 @@ def start_message(message):
             url='https://t.me/share/url?url=https://t.me/TreshCheckBot&text=Го проверить наши отношения!'
         ),
     )
-        bot.send_message(
+    bot.send_message(
         message.chat.id,
         text=(
             "Привет! Это *Треш-тест для пар* 🔥\n\n"
