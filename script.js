@@ -18,16 +18,6 @@ const Q = {
     { t: "Ты бы съел еду, которую партнёр приготовил, но она ему не понравилась и он оставил её на тарелке?", b: "быт", type: "hygiene" }
   ],
   standard: [
-    { t: "Ты бы допил воду из бутылки партнёра, если бы своей не было под рукой?", b: "быт", type: "hygiene" },
-    { t: "Ты бы доел за партнёром с его тарелки, даже если он уже ел и оставил недоеденное?", b: "быт", type: "hygiene" },
-    { t: "Ты бы надел футболку партнёра, которую он только что снял после прогулки?", b: "быт", type: "hygiene" },
-    { t: "Ты бы воспользовался расчёской партнёра, не спрашивая?", b: "быт", type: "hygiene" },
-    { t: "Ты бы вытер руки о полотенце партнёра, если бы своего не было?", b: "быт", type: "hygiene" },
-    { t: "Ты бы съел кусок торта, от которого партнёр уже откусил, если бы он предложил?", b: "быт", type: "hygiene" },
-    { t: "Ты бы почистил зубы пальцем, если бы партнёр забыл щётку в поездке, а своей у тебя не было?", b: "быт", type: "hygiene" },
-    { t: "Ты бы надел носки партнёра, если бы свои промокли?", b: "быт", type: "hygiene" },
-    { t: "Ты бы выпил из одной кружки с партнёром, если бы другой посуды не было?", b: "быт", type: "hygiene" },
-    { t: "Ты бы съел еду, которую партнёр приготовил, но она ему не понравилась и он оставил её на тарелке?", b: "быт", type: "hygiene" },
     { t: "Ты бы почистил зубы щёткой партнёра, если бы своей не было, а очень нужно было?", b: "гигиена", type: "hygiene" },
     { t: "Ты бы воспользовался бритвой партнёра, предварительно сполоснув её?", b: "гигиена", type: "hygiene" },
     { t: "Ты бы съел суп, в который партнёр уже макнул свою ложку?", b: "гигиена", type: "hygiene" },
@@ -77,6 +67,7 @@ const Q = {
     { t: "Ты бы остался с партнёром, если бы узнал, что он врал тебе о своей работе?", b: "хардкор", type: "trust" }
   ]
 };
+Q.standard.unshift(...Q.light); // стандарт = лайт + 10 доп. вопросов
 const B = {
   hygiene: ["А если бы за это давали 1000 рублей?", "А если бы от этого зависело свидание мечты?", "А если бы партнёр очень попросил?", "А если бы никто никогда не узнал?", "А если бы это нужно было сделать, чтобы спасти отпуск?"],
   trust: ["А если бы это было один раз и больше никогда?", "А если бы партнёр поклялся, что это была ошибка?", "А если бы вы были вместе уже десять лет?", "А если бы у вас были дети?", "А если бы он сам предложил рассказать всё с самого начала?"],
@@ -121,7 +112,7 @@ function startGame(mode) {
     const isPaid = localStorage.getItem('hardcore_paid') === 'true';
     if (!isPaid) {
       if (tg) {
-        tg.showConfirm('Режим «Хардкор» платный (149 Stars). Хотите купить?', (ok) => {
+        tg.showConfirm('Режим «Хардкор» стоит 149 ⭐ Stars. Купить?', (ok) => {
           if (ok) buyHardcore();
         });
       } else {
@@ -131,7 +122,7 @@ function startGame(mode) {
     }
   }
   const qs = [...Q[mode]]; if (mode === 'hard') qs.push(...BOSS);
-  state = { mode, questions: qs, idx: 0, turn: 1, answers: { 1: null, 2: null }, matches: 0, played: 0, brave: { 1: 0, 2: 0 }, disputed: [], bonusActive: false, bonusDone: false, bonusAnswers: { 1: null, 2: null }, skipped: 0 };
+  state = { mode, questions: qs, idx: 0, turn: 1, answers: { 1: null, 2: null }, matches: 0, played: 0, brave: { 1: 0, 2: 0 }, disputed: [], bonusActive: false, bonusDone: false, bonusAnswers: { 1: null, 2: null } };
   show('gameScreen'); renderQuestion();
 }
 
@@ -244,8 +235,9 @@ async function buyHardcore() {
     if (data.ok) {
       tg.openInvoice(data.link, (status) => {
         if (status === 'paid') {
-          tg.showAlert('Оплата прошла! Режим Хардкор разблокирован.');
           localStorage.setItem('hardcore_paid', 'true');
+          updateBuyBtn();
+          tg.showAlert('Оплата прошла! Режим Хардкор разблокирован.');
         } else if (status === 'cancelled') { tg.showAlert('Оплата отменена.'); } 
         else { tg.showAlert('Ошибка оплаты. Попробуйте позже.'); }
       });
@@ -256,7 +248,7 @@ async function buyHardcore() {
 document.querySelectorAll('.mode-btn').forEach(btn => btn.addEventListener('click', () => startGame(btn.dataset.mode)));
 $('btnYes').addEventListener('click', () => answer(true));
 $('btnNo').addEventListener('click', () => answer(false));
-$('btnStop').addEventListener('click', () => { state.skipped++; state.turn = 1; state.idx++; if (state.idx >= state.questions.length) finish(); else renderQuestion(); });
+$('btnStop').addEventListener('click', () => { state.turn = 1; state.idx++; if (state.idx >= state.questions.length) finish(); else renderQuestion(); });
 $('btnNext').addEventListener('click', next);
 $('bonusYes').addEventListener('click', () => bonusAnswer(true));
 $('bonusNo').addEventListener('click', () => bonusAnswer(false));
@@ -273,4 +265,8 @@ if (tg) {
     });
 }
 
+function updateBuyBtn() {
+  $('btnBuy').style.display = localStorage.getItem('hardcore_paid') === 'true' ? 'none' : 'block';
+}
 $('btnBuy').addEventListener('click', () => buyHardcore());
+updateBuyBtn();
