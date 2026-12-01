@@ -108,6 +108,7 @@ async function startGame(mode) {
     qs = [...Q[mode]];
   }
   state = { mode, questions: qs, idx: 0, turn: 1, answers: { 1: null, 2: null }, matches: 0, played: 0, brave: { 1: 0, 2: 0 }, disputed: [], bonusActive: false, bonusDone: false, bonusAnswers: { 1: null, 2: null } };
+  api('/game-start').catch(() => {});
   show('gameScreen'); renderQuestion();
 }
 
@@ -184,6 +185,10 @@ function next() {
 }
 
 function finish() {
+  if (!state.finishedTracked) {
+    state.finishedTracked = true;
+    api('/game-finish').catch(() => {});
+  }
   $('finalMatch').textContent = state.matches; $('finalTotal').textContent = state.played;
   $('finalBrave1').textContent = state.brave[1]; $('finalBrave2').textContent = state.brave[2];
   let percent = Math.round((state.matches / state.played) * 100);
