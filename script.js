@@ -230,7 +230,7 @@ function finish() {
 async function buyHardcore() {
   if (!tg) return;
   try {
-    const response = await fetch('https://miniature-happiness.onrender.com/create-invoice', { method: 'POST' });
+    const response = await fetch('https://miniature-happiness-1-csyt.onrender.com/create-invoice', { method: 'POST' });
     const data = await response.json();
     if (data.ok) {
       tg.openInvoice(data.link, (status) => {
