@@ -15,7 +15,8 @@ import db
 
 # Переменные окружения (на Render: Environment)
 TOKEN = os.environ['BOT_TOKEN']              # токен от BotFather
-ADMIN_ID = int(os.environ.get('ADMIN_ID', '0'))  # ваш Telegram ID — для /refund и /stats
+_admin = os.environ.get('ADMIN_ID', '').strip()
+ADMIN_ID = int(_admin) if _admin.isdigit() else 0  # ваш Telegram ID (только цифры) — для /refund и /stats
 SUPPORT = os.environ.get('SUPPORT_CONTACT', 'напишите администратору бота')
 
 GAME_URL = 'https://kemin1337.github.io/miniature-happiness/'
@@ -130,6 +131,11 @@ def start_message(message):
         reply_markup=markup,
         parse_mode='Markdown'
     )
+
+
+@bot.message_handler(commands=['id'])
+def my_id(message):
+    bot.send_message(message.chat.id, f'Ваш Telegram ID: {message.from_user.id}')
 
 
 @bot.message_handler(commands=['help', 'paysupport'])
