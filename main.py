@@ -51,7 +51,10 @@ def user_from_init_data(init_data):
             return None
         if time.time() - int(data.get('auth_date', 0)) > INIT_DATA_MAX_AGE:
             return None
-        return int(json.loads(data['user'])['id'])
+        user = json.loads(data['user'])
+        uid = int(user['id'])
+        db.touch_user(uid, user.get('username'), user.get('first_name'), user.get('last_name'))
+        return uid
     except Exception:
         return None
 
@@ -72,6 +75,24 @@ def status():
     if not uid:
         return bad_auth()
     return jsonify({'ok': True, 'paid': db.has_purchase(uid)})
+
+
+@app.route('/game-start', methods=['POST'])
+def game_start():
+    uid = auth_user()
+    if not uid:
+        return bad_auth()
+    db.track_game(uid, completed=False)
+    return jsonify({'ok': True})
+
+
+@app.route('/game-finish', methods=['POST'])
+def game_finish():
+    uid = auth_user()
+    if not uid:
+        return bad_auth()
+    db.track_game(uid, completed=True)
+    return jsonify({'ok': True})
 
 
 @app.route('/hard-questions', methods=['POST'])
@@ -115,6 +136,8 @@ def health():
 # ---------- бот ----------
 @bot.message_handler(commands=['start'])
 def start_message(message):
+    u = message.from_user
+    db.register_user(u.id, u.username, u.first_name, u.last_name)
     markup = InlineKeyboardMarkup()
     markup.add(
         InlineKeyboardButton(text='🚀 ИГРАТЬ (Треш-тест)', web_app=WebAppInfo(url=GAME_URL)),
@@ -204,12 +227,118 @@ def refund(message):
         bot.reply_to(message, f'Не удалось вернуть: {e}')
 
 
+def is_admin(user_id):
+    return ADMIN_ID != 0 and user_id == ADMIN_ID
+
+
+def admin_keyboard():
+    markup = InlineKeyboardMarkup(row_width=2)
+    markup.add(
+        InlineKeyboardButton('📊 Статистика', callback_data='admin:stats'),
+        InlineKeyboardButton('👥 Пользователи', callback_data='admin:users'),
+        InlineKeyboardButton('💳 Покупки', callback_data='admin:purchases'),
+        InlineKeyboardButton('📢 Рассылка', callback_data='admin:broadcast'),
+        InlineKeyboardButton('🔄 Обновить', callback_data='admin:refresh'),
+    )
+    return markup
+
+
+def admin_home(chat_id, message_id=None):
+    text = '🛠 *Панель администратора «Треш Тест»*\n\nВыбери нужный раздел:'
+    if message_id:
+        bot.edit_message_text(text, chat_id, message_id, reply_markup=admin_keyboard(), parse_mode='Markdown')
+    else:
+        bot.send_message(chat_id, text, reply_markup=admin_keyboard(), parse_mode='Markdown')
+
+
+@bot.message_handler(commands=['admin'])
+def admin_panel(message):
+    if not is_admin(message.from_user.id):
+        return
+    admin_home(message.chat.id)
+
+
 @bot.message_handler(commands=['stats'])
 def stats(message):
-    if message.from_user.id != ADMIN_ID:
+    if not is_admin(message.from_user.id):
         return
-    count, total = db.stats()
-    bot.reply_to(message, f'Покупок: {count}\nЗвёзд получено: {total} ⭐')
+    show_admin_stats(message.chat.id)
+
+
+def show_admin_stats(chat_id, message_id=None):
+    users, purchases = db.admin_stats()
+    total_users, starts, games_started, games_completed = users
+    purchase_count, stars = purchases
+    text = (
+        '📊 *Статистика бота*\n\n'
+        f'👥 Пользователей: *{total_users}*\n'
+        f'▶️ Запусков бота: *{starts}*\n'
+        f'🎮 Начато игр: *{games_started}*\n'
+        f'🏁 Завершено игр: *{games_completed}*\n'
+        f'💳 Покупок: *{purchase_count}*\n'
+        f'⭐ Получено Stars: *{stars}*'
+    )
+    markup = InlineKeyboardMarkup().add(InlineKeyboardButton('⬅️ В меню', callback_data='admin:home'))
+    if message_id:
+        bot.edit_message_text(text, chat_id, message_id, reply_markup=markup, parse_mode='Markdown')
+    else:
+        bot.send_message(chat_id, text, reply_markup=markup, parse_mode='Markdown')
+
+
+@bot.callback_query_handler(func=lambda call: call.data.startswith('admin:'))
+def admin_callbacks(call):
+    if not is_admin(call.from_user.id):
+        bot.answer_callback_query(call.id, 'Нет доступа', show_alert=True)
+        return
+    bot.answer_callback_query(call.id)
+    action = call.data.split(':', 1)[1]
+    if action in ('home', 'refresh'):
+        admin_home(call.message.chat.id, call.message.message_id)
+    elif action == 'stats':
+        show_admin_stats(call.message.chat.id, call.message.message_id)
+    elif action == 'users':
+        rows = db.recent_users(10)
+        lines = ['👥 *Последние пользователи*\n']
+        if not rows:
+            lines.append('Пока никто не запускал бота через /start.')
+        for row in rows:
+            uid, username, first_name, starts, games, completed, seen = row
+            label = ('@' + username) if username else (first_name or 'Без имени')
+            lines.append(f'• {label} — `{uid}`\n  Запуски: {starts}, игр: {games}, завершено: {completed}')
+        markup = InlineKeyboardMarkup().add(InlineKeyboardButton('⬅️ В меню', callback_data='admin:home'))
+        bot.edit_message_text('\n'.join(lines), call.message.chat.id, call.message.message_id,
+                              reply_markup=markup)
+    elif action == 'purchases':
+        count, total = db.stats()
+        markup = InlineKeyboardMarkup().add(InlineKeyboardButton('⬅️ В меню', callback_data='admin:home'))
+        bot.edit_message_text(f'💳 *Покупки*\n\nУспешных оплат: *{count}*\nПолучено: *{total}* ⭐',
+                              call.message.chat.id, call.message.message_id,
+                              reply_markup=markup, parse_mode='Markdown')
+    elif action == 'broadcast':
+        msg = bot.send_message(call.message.chat.id,
+                               '📢 Отправь следующим сообщением текст рассылки.\n\nДля отмены отправь /cancel.')
+        bot.register_next_step_handler(msg, process_broadcast)
+
+
+def process_broadcast(message):
+    if not is_admin(message.from_user.id):
+        return
+    if message.text and message.text.strip() == '/cancel':
+        bot.send_message(message.chat.id, 'Рассылка отменена.')
+        return
+    if not message.text or not message.text.strip():
+        msg = bot.send_message(message.chat.id, 'Нужен текст. Отправь текст рассылки или /cancel.')
+        bot.register_next_step_handler(msg, process_broadcast)
+        return
+    ids = db.all_user_ids()
+    sent = failed = 0
+    for (uid,) in ids:
+        try:
+            bot.send_message(uid, message.text)
+            sent += 1
+        except Exception:
+            failed += 1
+    bot.send_message(message.chat.id, f'✅ Рассылка завершена.\nДоставлено: {sent}\nНе доставлено: {failed}')
 
 
 def run_bot():
