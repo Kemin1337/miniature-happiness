@@ -1,39 +1,117 @@
+import hashlib
+import hmac
+import json
 import os
 import threading
+import time
+from urllib.parse import parse_qsl
 
 import telebot
 from telebot.types import LabeledPrice, WebAppInfo, InlineKeyboardMarkup, InlineKeyboardButton
-from flask import Flask, jsonify
+from flask import Flask, request, jsonify
 from flask_cors import CORS
 
-# Токен бота берём из переменной окружения (на Render: Environment -> BOT_TOKEN)
-TOKEN = os.environ['BOT_TOKEN']
+import db
+
+# Переменные окружения (на Render: Environment)
+TOKEN = os.environ['BOT_TOKEN']              # токен от BotFather
+ADMIN_ID = int(os.environ.get('ADMIN_ID', '0'))  # ваш Telegram ID — для /refund и /stats
+SUPPORT = os.environ.get('SUPPORT_CONTACT', 'напишите администратору бота')
+
 GAME_URL = 'https://kemin1337.github.io/miniature-happiness/'
 PRICE_STARS = 149
+INIT_DATA_MAX_AGE = 7 * 24 * 3600
 
+# Платные вопросы лучше хранить в переменной HARD_QUESTIONS_JSON на Render, а не в публичном репозитории.
+# Если переменной нет — читаем файл hard_questions.json (удобно для локальных тестов).
+_hq = os.environ.get('HARD_QUESTIONS_JSON')
+if _hq:
+    HARD_QUESTIONS = json.loads(_hq)
+else:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hard_questions.json'), encoding='utf-8') as f:
+        HARD_QUESTIONS = json.load(f)
+
+db.init()
 bot = telebot.TeleBot(TOKEN)
 app = Flask(__name__)
 CORS(app)
 
 
+# ---------- проверка, что запрос действительно от пользователя Telegram ----------
+def user_from_init_data(init_data):
+    """Проверяет подпись initData мини-приложения и возвращает id пользователя (или None)."""
+    try:
+        data = dict(parse_qsl(init_data, keep_blank_values=True))
+        received_hash = data.pop('hash')
+        check = '\n'.join(f'{k}={v}' for k, v in sorted(data.items()))
+        secret = hmac.new(b'WebAppData', TOKEN.encode(), hashlib.sha256).digest()
+        expected = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(expected, received_hash):
+            return None
+        if time.time() - int(data.get('auth_date', 0)) > INIT_DATA_MAX_AGE:
+            return None
+        return int(json.loads(data['user'])['id'])
+    except Exception:
+        return None
+
+
+def auth_user():
+    body = request.get_json(silent=True) or {}
+    return user_from_init_data(body.get('initData', ''))
+
+
+def bad_auth():
+    return jsonify({'ok': False, 'error': 'Откройте игру через Telegram'}), 401
+
+
+# ---------- API для игры ----------
+@app.route('/status', methods=['POST'])
+def status():
+    uid = auth_user()
+    if not uid:
+        return bad_auth()
+    return jsonify({'ok': True, 'paid': db.has_purchase(uid)})
+
+
+@app.route('/hard-questions', methods=['POST'])
+def hard_questions():
+    uid = auth_user()
+    if not uid:
+        return bad_auth()
+    if not db.has_purchase(uid):
+        return jsonify({'ok': False, 'error': 'not_paid'}), 402
+    return jsonify({'ok': True, 'questions': HARD_QUESTIONS})
+
+
 @app.route('/create-invoice', methods=['POST'])
 def create_invoice():
+    uid = auth_user()
+    if not uid:
+        return bad_auth()
+    if db.has_purchase(uid):
+        return jsonify({'ok': False, 'error': 'already_paid'}), 409
     try:
-        # Оплата Telegram Stars: валюта XTR, provider_token пустой, сумма — в звёздах (без копеек)
-        invoice_link = bot.create_invoice_link(
+        # Telegram Stars: валюта XTR, provider_token пустой, сумма — в звёздах
+        link = bot.create_invoice_link(
             title='Режим «Хардкор»',
             description='Полный доступ к режиму «Хардкор»: треш, юмор, измена, деньги + босс-вопросы.',
-            payload='hardcore_access',
+            payload=f'hardcore:{uid}',
             provider_token='',
             currency='XTR',
             prices=[LabeledPrice(label='Режим «Хардкор»', amount=PRICE_STARS)]
         )
-        return jsonify({'ok': True, 'link': invoice_link})
+        return jsonify({'ok': True, 'link': link})
     except Exception as e:
         print(f'Ошибка создания счета: {e}')
         return jsonify({'ok': False, 'error': str(e)}), 500
 
 
+@app.route('/', methods=['GET'])
+def health():
+    return 'ok'  # для пинга (UptimeRobot), чтобы бесплатный Render не засыпал
+
+
+# ---------- бот ----------
 @bot.message_handler(commands=['start'])
 def start_message(message):
     markup = InlineKeyboardMarkup()
@@ -41,7 +119,7 @@ def start_message(message):
         InlineKeyboardButton(text='🚀 ИГРАТЬ (Треш-тест)', web_app=WebAppInfo(url=GAME_URL)),
         InlineKeyboardButton(
             text='📢 Поделиться с другом',
-            url='https://t.me/share/url?url=https://t.me/TreshCheckBot&text=Может проверим наши отношения?'
+            url='https://t.me/share/url?url=https://t.me/TreshCheckBot&text=Го проверить наши отношения!'
         ),
     )
     bot.send_message(
@@ -54,19 +132,65 @@ def start_message(message):
     )
 
 
-# Обязательный шаг для любых платежей: подтвердить pre-checkout, иначе оплата не пройдёт
+@bot.message_handler(commands=['help', 'paysupport'])
+def support_message(message):
+    bot.send_message(
+        message.chat.id,
+        'Режим «Хардкор» покупается один раз за 149 ⭐ и привязан к вашему аккаунту Telegram — '
+        'доступ сохранится на любом устройстве.\n\n'
+        f'Вопросы по оплате и возврат: {SUPPORT}.'
+    )
+
+
 @bot.pre_checkout_query_handler(func=lambda query: True)
-def checkout(pre_checkout_query):
-    bot.answer_pre_checkout_query(pre_checkout_query.id, ok=True)
+def checkout(query):
+    # Не даём оплатить второй раз
+    if db.has_purchase(query.from_user.id):
+        bot.answer_pre_checkout_query(query.id, ok=False, error_message='Режим «Хардкор» у вас уже куплен.')
+    else:
+        bot.answer_pre_checkout_query(query.id, ok=True)
 
 
 @bot.message_handler(content_types=['successful_payment'])
 def got_payment(message):
+    pay = message.successful_payment
+    db.add_purchase(message.from_user.id, pay.telegram_payment_charge_id, pay.total_amount)
     bot.send_message(
         message.chat.id,
         '✅ Оплата прошла! Режим «Хардкор» разблокирован.\n\n'
         'Возвращайтесь в игру через кнопку «Играть»! 🔥'
     )
+
+
+# ---------- команды администратора ----------
+@bot.message_handler(commands=['refund'])
+def refund(message):
+    """/refund <user_id> — вернуть звёзды и закрыть доступ."""
+    if message.from_user.id != ADMIN_ID:
+        return
+    parts = message.text.split()
+    if len(parts) != 2 or not parts[1].isdigit():
+        bot.reply_to(message, 'Использование: /refund <user_id>')
+        return
+    uid = int(parts[1])
+    charge_id = db.get_charge_id(uid)
+    if not charge_id:
+        bot.reply_to(message, 'Покупка этого пользователя не найдена.')
+        return
+    try:
+        bot.refund_star_payment(uid, charge_id)
+        db.delete_purchase(uid)
+        bot.reply_to(message, f'✅ Возврат {PRICE_STARS} ⭐ пользователю {uid} выполнен, доступ закрыт.')
+    except Exception as e:
+        bot.reply_to(message, f'Не удалось вернуть: {e}')
+
+
+@bot.message_handler(commands=['stats'])
+def stats(message):
+    if message.from_user.id != ADMIN_ID:
+        return
+    count, total = db.stats()
+    bot.reply_to(message, f'Покупок: {count}\nЗвёзд получено: {total} ⭐')
 
 
 def run_bot():
