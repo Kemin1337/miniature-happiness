@@ -64,7 +64,7 @@ const show = id => {
     }
 };
 
-const API = 'https://miniature-happiness-1-csyt.onrender.com';
+const API = 'https://miniature-happiness-79za.onrender.com';
 let isPaid = false;
 let hardQuestions = null;
 
