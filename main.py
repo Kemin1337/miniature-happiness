@@ -342,6 +342,27 @@ def process_broadcast(message):
 
 
 def run_bot():
+    # Регистрируем команды для всех личных чатов при каждом запуске.
+    # Это помогает восстановить подсказки команд, даже если список в Telegram не отображается.
+    try:
+        commands = [
+            telebot.types.BotCommand('start', 'Запустить бота'),
+            telebot.types.BotCommand('help', 'Помощь и список команд'),
+            telebot.types.BotCommand('id', 'Узнать свой Telegram ID'),
+            telebot.types.BotCommand('paysupport', 'Поддержка по платежам'),
+        ]
+        bot.set_my_commands(
+            commands,
+            scope=telebot.types.BotCommandScopeAllPrivateChats(),
+        )
+        bot.set_chat_menu_button(
+            menu_button=telebot.types.MenuButtonCommands()
+        )
+        print('Telegram commands and menu button configured')
+    except Exception as exc:
+        # Не останавливаем бота, если Telegram временно не принял настройки меню.
+        print(f'Could not configure Telegram commands/menu: {exc}')
+
     bot.infinity_polling()
 
 
