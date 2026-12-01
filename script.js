@@ -78,10 +78,27 @@ async function api(path) {
 }
 
 async function refreshStatus() {
-  if (!tg?.initData) return;
-  try { isPaid = (await api('/status')).data.paid === true; } catch (e) {}
+  // initData передаётся Telegram при запуске Mini App.
+  // Без него сервер не сможет безопасно определить пользователя.
+  if (!tg?.initData) {
+    updateBuyBtn();
+    return false;
+  }
+
+  try {
+    const result = await api('/status');
+    if (result.status === 401) {
+      console.warn('Telegram initData не прошёл проверку авторизации.');
+      updateBuyBtn();
+      return false;
+    }
+    isPaid = result.data.paid === true;
+  } catch (e) {
+    console.error('Не удалось проверить статус покупки:', e);
+  }
+
   updateBuyBtn();
-refreshStatus();
+  return isPaid;
 }
 
 async function startGame(mode) {
