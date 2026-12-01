@@ -96,6 +96,10 @@ def get_charge_id(user_id):
     row = _run(f'SELECT charge_id FROM purchases WHERE user_id = {PH}', (user_id,), 'one')
     return row[0] if row else None
 
+def get_purchase_amount(user_id):
+    row = _run(f'SELECT amount FROM purchases WHERE user_id = {PH}', (user_id,), 'one')
+    return int(row[0]) if row else None
+
 
 def delete_purchase(user_id):
     _run(f'DELETE FROM purchases WHERE user_id = {PH}', (user_id,))
@@ -104,3 +108,24 @@ def delete_purchase(user_id):
 def stats():
     row = _run('SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM purchases', fetch='one')
     return int(row[0]), int(row[1])
+
+
+def user_stats(user_id):
+    """Личная статистика пользователя: запуски, игры, завершения и покупки."""
+    row = _run(
+        f'SELECT starts, games_started, games_completed, first_seen, last_seen '
+        f'FROM users WHERE user_id={PH}', (user_id,), 'one'
+    )
+    if not row:
+        return (0, 0, 0, None, None, False)
+    return (int(row[0] or 0), int(row[1] or 0), int(row[2] or 0), row[3], row[4], has_purchase(user_id))
+
+
+def top_users(limit=10):
+    """Рейтинг по числу завершённых игр; пользователи без игр не попадают в топ."""
+    return _run(
+        f'SELECT user_id, username, first_name, games_completed '
+        f'FROM users WHERE games_completed > 0 '
+        f'ORDER BY games_completed DESC, last_seen DESC LIMIT {PH}',
+        (limit,), 'all'
+    ) or []
