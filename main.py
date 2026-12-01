@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import html
 import json
 import os
 import threading
@@ -7,7 +8,10 @@ import time
 from urllib.parse import parse_qsl
 
 import telebot
-from telebot.types import LabeledPrice, WebAppInfo, InlineKeyboardMarkup, InlineKeyboardButton
+from telebot.types import (
+    LabeledPrice, WebAppInfo, InlineKeyboardMarkup, InlineKeyboardButton,
+    ReplyKeyboardMarkup, KeyboardButton,
+)
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 
@@ -20,7 +24,7 @@ ADMIN_ID = int(_admin) if _admin.isdigit() else 0  # ваш Telegram ID (тол�
 SUPPORT = os.environ.get('SUPPORT_CONTACT', 'напишите администратору бота')
 
 GAME_URL = 'https://kemin1337.github.io/miniature-happiness/'
-PRICE_STARS = 1
+PRICE_STARS = 149
 INIT_DATA_MAX_AGE = 7 * 24 * 3600
 
 # Платные вопросы лучше хранить в переменной HARD_QUESTIONS_JSON на Render, а не в публичном репозитории.
@@ -134,54 +138,220 @@ def health():
 
 
 # ---------- бот ----------
-@bot.message_handler(commands=['start'])
-def start_message(message):
-    u = message.from_user
-    db.register_user(u.id, u.username, u.first_name, u.last_name)
-    markup = InlineKeyboardMarkup()
-    markup.add(
-        InlineKeyboardButton(text='🚀 ИГРАТЬ (Треш-тест)', web_app=WebAppInfo(url=GAME_URL)),
-        InlineKeyboardButton(
-            text='📢 Поделиться с другом',
-            url='https://t.me/share/url?url=https://t.me/TreshCheckBot&text=Го проверить наши отношения!'
-        ),
-    )
+# ---------- главное меню для обычных пользователей ----------
+MENU_PLAY = '🎮 Играть'
+MENU_STATS = '📊 Моя статистика'
+MENU_TOP = '🏆 Рейтинг'
+MENU_QUESTION = '🎲 Вопрос дня'
+MENU_MOOD = '😂 Поднять настроение'
+MENU_HARD = '⭐ Хардкор'
+MENU_HELP = '❓ Помощь'
+MENU_SUPPORT = '🆘 Поддержка'
+MENU_ID = '🆔 Мой ID'
+MENU_IDEA = '💡 Предложить идею'
+
+
+def main_menu():
+    """Постоянная клавиатура под полем ввода в личном чате."""
+    markup = ReplyKeyboardMarkup(resize_keyboard=True, is_persistent=True, row_width=2)
+    markup.add(KeyboardButton(MENU_PLAY, web_app=WebAppInfo(url=GAME_URL)))
+    markup.row(KeyboardButton(MENU_STATS), KeyboardButton(MENU_TOP))
+    markup.row(KeyboardButton(MENU_QUESTION), KeyboardButton(MENU_MOOD))
+    markup.row(KeyboardButton(MENU_HARD), KeyboardButton(MENU_HELP))
+    markup.row(KeyboardButton(MENU_IDEA), KeyboardButton(MENU_SUPPORT))
+    markup.row(KeyboardButton(MENU_ID))
+    return markup
+
+
+def send_welcome(message):
     bot.send_message(
         message.chat.id,
-        text=(
-            "Привет! Это *Треш-тест для пар* 🔥\n\n"
-            "Готовы проверить ваши границы, доверие и чувство юмора?\n\n"
-            "💀 *UPD / ВНИМАНИЕ, ПАЦАНЫ, ВОЗДУХАНЫ, ГРЯЗНУЛЬКИ, СЕРЬЁЗКИ!*\n\n"
-            "Первый запуск может длиться вечность — бот сделан на коленке, "
-            "изоленте и вере в лучшее. Если долго им не пользоваться, "
-            "он уходит спать и его приходится будить 💤\n\n"
-            "Но если эта шайтан-машина вам зайдёт, будут ЖИРНЫЕ обновления! 🔥\n\n"
-            "Буду добавлять ваши идеи: от тупейшего хихи-хаха "
-            "до реально имбовых функций.\n\n"
-            "Поддерживайте проект, кидайте предложения и помогайте "
-            "этому недоразумению эволюционировать!\n\n"
-            "Кто знает, может, получится что-то легендарное… "
-            "Либо серьёзный проект, либо цифровая грязнулька. Другого не дано. 🤡\n\n"
-            "👇 *Жмите на кнопку ниже, чтобы начать!*"
-        ),
-        reply_markup=markup,
+        "ЙООО! Добро пожаловать в *Треш-тест для пар* 🔥\n\n"
+        "Здесь проверяют отношения, чувство юмора и способность "
+        "не начать спор из-за ответа «НЕТ». 💀\n\n"
+        "Выбирай кнопку в меню снизу. Кнопка «Играть» сразу откроет тест.\n\n"
+        "Если бот долго молчал — он не игнорит, он просто просыпается на своей "
+        "цифровой раскладушке. 💤",
+        reply_markup=main_menu(),
         parse_mode='Markdown'
     )
 
 
-@bot.message_handler(commands=['id'])
-def my_id(message):
-    bot.send_message(message.chat.id, f'Ваш Telegram ID: {message.from_user.id}')
+@bot.message_handler(commands=['start'])
+def start_message(message):
+    u = message.from_user
+    db.register_user(u.id, u.username, u.first_name, u.last_name)
+    send_welcome(message)
 
 
-@bot.message_handler(commands=['help', 'paysupport'])
-def support_message(message):
+@bot.message_handler(commands=['menu'])
+def menu_command(message):
+    send_welcome(message)
+
+
+@bot.message_handler(func=lambda message: message.text == MENU_STATS)
+def personal_stats(message):
+    starts, games, completed, first_seen, last_seen, paid = db.user_stats(message.from_user.id)
+    status = 'разблокирован ✅' if paid else f'не куплен (⭐ {PRICE_STARS})'
     bot.send_message(
         message.chat.id,
-        'Режим «Хардкор» покупается один раз за 1 ⭐ и привязан к вашему аккаунту Telegram — '
-        'доступ сохранится на любом устройстве.\n\n'
-        f'Вопросы по оплате и возврат: {SUPPORT}.'
+        "📊 *ТВОЁ ДОСЬЕ ТРЕШЕВОГО ИГРОКА*\n\n"
+        f"👋 Запусков бота: *{starts}*\n"
+        f"🎮 Начато игр: *{games}*\n"
+        f"🏁 Завершено игр: *{completed}*\n"
+        f"⭐ Хардкор: *{status}*\n\n"
+        "Статистика честная. В отличие от обещания «я только один вопросик». 😏",
+        reply_markup=main_menu(), parse_mode='Markdown'
     )
+
+
+@bot.message_handler(func=lambda message: message.text == MENU_TOP)
+def leaderboard(message):
+    rows = db.top_users(10)
+    if not rows:
+        text = "🏆 <b>ЗАЛ СЛАВЫ ПОКА ПУСТ</b>\n\nПока никто не завершил игру. Будь первым, легенда!"
+    else:
+        medals = ['🥇', '🥈', '🥉']
+        lines = ['🏆 <b>ТОП ТРЕШ-ИГРОКОВ</b>\n']
+        for i, (uid, username, first_name, games) in enumerate(rows, 1):
+            raw_name = ('@' + username) if username else (first_name or f'Игрок {uid}')
+            name = html.escape(raw_name)
+            mark = medals[i-1] if i <= 3 else f'{i}.'
+            lines.append(f'{mark} {name} — <b>{games}</b> игр')
+        text = '\n'.join(lines) + '\n\nТут рейтинг по завершённым играм. Не по уровню адекватности — такой рейтинг сломал бы сервер. 🤡'
+    bot.send_message(message.chat.id, text, reply_markup=main_menu(), parse_mode='HTML')
+
+
+DAILY_QUESTIONS = [
+    'Если бы партнёр мог читать твои мысли 10 минут, ты бы согласился?',
+    'Кто из вас дольше продержится без телефона?',
+    'Можно ли считать «я уже выхожу» ложью, если человек ещё в полотенце?',
+    'Ты бы доверил партнёру выбрать тебе новую причёску вслепую?',
+    'Кто из вас первым начнёт спорить, выбирая фильм, а потом уснёт?',
+    'Если бы ваши отношения были сериалом, это была бы комедия или триллер?',
+    'Ты бы отдал партнёру последний кусок пиццы без внутреннего сожаления?',
+    'Кто из вас лучше выживет неделю без доставки еды?',
+    'Считается ли «я не голоден» приглашением доесть чужую картошку?',
+    'Вы бы смогли вместе собрать шкаф без ссоры и лишних деталей?'
+]
+
+MOOD_LINES = [
+    'Ты не обязан быть идеальным. Даже Wi-Fi иногда без настроения. 📶',
+    'Если сегодня всё пошло не по плану — поздравляю, ты в режиме «Хардкор». 💀',
+    'Главное — не терять лицо. Особенно если оно уже в сторис. 🤳',
+    'Ты справишься. А если нет — сделай вид, что так и было задумано. 😎',
+    'Помни: даже у таракана есть план. Просто он обычно под холодильник. 🪳',
+    'Сегодня твой день. Ну или хотя бы один из дней. Не придираемся. ✨',
+    'Отношения — командная игра. Иногда вы оба нажимаете не ту кнопку. 🎮'
+]
+
+
+@bot.message_handler(func=lambda message: message.text == MENU_QUESTION)
+def daily_question(message):
+    import random
+    bot.send_message(message.chat.id,
+                     '🎲 *ВОПРОС ДНЯ*\n\n' + random.choice(DAILY_QUESTIONS) +
+                     '\n\nОтветьте друг другу честно. Или сначала договоритесь, кто моет посуду. 😁',
+                     reply_markup=main_menu(), parse_mode='Markdown')
+
+
+@bot.message_handler(func=lambda message: message.text == MENU_MOOD)
+def mood(message):
+    import random
+    bot.send_message(message.chat.id, '😂 ' + random.choice(MOOD_LINES), reply_markup=main_menu())
+
+
+@bot.message_handler(func=lambda message: message.text == MENU_HARD)
+def hardcore_info(message):
+    if db.has_purchase(message.from_user.id):
+        answer = '⭐ *Хардкор уже открыт!*\n\nТы официально выбрал сложность «зачем мне спокойная жизнь». Заходи в игру и включай режим. 💀'
+    else:
+        answer = (f'⭐ *РЕЖИМ «ХАРДКОР»*\n\nОдин раз покупаешь за *{PRICE_STARS} ⭐* — доступ остаётся за твоим Telegram-аккаунтом.\n'
+                  'Внутри — самые острые вопросы и босс-уровень.\n\n'
+                  'Покупка доступна в самой игре через кнопку разблокировки.')
+    bot.send_message(message.chat.id, answer, reply_markup=main_menu(), parse_mode='Markdown')
+
+
+@bot.message_handler(func=lambda message: message.text == MENU_HELP)
+def help_message(message):
+    bot.send_message(
+        message.chat.id,
+        '❓ *КАК ПОЛЬЗОВАТЬСЯ ТРЕШ-ТЕСТОМ*\n\n'
+        '🎮 *Играть* — открыть тест для двоих на одном устройстве.\n'
+        '📊 *Моя статистика* — посмотреть свои игры.\n'
+        '🏆 *Рейтинг* — попасть в зал славы.\n'
+        '🎲 *Вопрос дня* — получить тему для разговора.\n'
+        '😂 *Поднять настроение* — порция цифрового бреда.\n'
+        '⭐ *Хардкор* — информация о платном режиме.\n'
+        '🆔 *Мой ID* — узнать свой Telegram ID.\n'
+        '🆘 *Поддержка* — помощь с оплатой.\n'
+        '💡 *Предложить идею* — отправить предложение разработчику.\n\n'
+        'Команды тоже работают: /start, /menu, /help, /id, /paysupport.',
+        reply_markup=main_menu(), parse_mode='Markdown'
+    )
+
+
+@bot.message_handler(func=lambda message: message.text == MENU_SUPPORT)
+def support_button(message):
+    bot.send_message(
+        message.chat.id,
+        '🆘 *ПОДДЕРЖКА И ОПЛАТА*\n\n'
+        f'Режим «Хардкор» покупается один раз за {PRICE_STARS} ⭐ и привязывается к Telegram-аккаунту.\n'
+        f'Если оплата прошла, а доступ не появился, напиши: {SUPPORT}.\n\n'
+        'Не отправляй никому код входа или пароль — поддержке они не нужны.',
+        reply_markup=main_menu(), parse_mode='Markdown'
+    )
+
+
+@bot.message_handler(func=lambda message: message.text == MENU_ID)
+def id_button(message):
+    bot.send_message(message.chat.id, f'🆔 Твой Telegram ID: `{message.from_user.id}`',
+                     reply_markup=main_menu(), parse_mode='Markdown')
+
+
+@bot.message_handler(func=lambda message: message.text == MENU_IDEA)
+def suggest_idea(message):
+    if not ADMIN_ID:
+        bot.send_message(message.chat.id, '💡 Приём идей пока настраивается. Напиши администратору: ' + SUPPORT,
+                         reply_markup=main_menu())
+        return
+    prompt = bot.send_message(message.chat.id, '💡 Напиши одним сообщением свою идею для бота. Я передам её разработчику.\nДля отмены отправь /cancel.',
+                              reply_markup=main_menu())
+    bot.register_next_step_handler(prompt, receive_idea)
+
+
+def receive_idea(message):
+    if message.text and message.text.strip() == '/cancel':
+        bot.send_message(message.chat.id, 'Окей, идею пока оставим в черновиках. 😎', reply_markup=main_menu())
+        return
+    if not message.text or not message.text.strip():
+        prompt = bot.send_message(message.chat.id, 'Нужен обычный текст. Напиши идею или /cancel.')
+        bot.register_next_step_handler(prompt, receive_idea)
+        return
+    sender = message.from_user
+    who = f'@{sender.username}' if sender.username else f'{sender.first_name or "Пользователь"} (ID {sender.id})'
+    try:
+        bot.send_message(ADMIN_ID, f'💡 Новая идея от {who}\n\n{message.text}')
+        bot.send_message(message.chat.id, '🚀 Идея улетела разработчику! Если её добавят — можешь считать себя частью команды.',
+                         reply_markup=main_menu())
+    except Exception:
+        bot.send_message(message.chat.id, 'Не получилось передать идею. Попробуй позже или напиши администратору: ' + SUPPORT,
+                         reply_markup=main_menu())
+
+
+@bot.message_handler(commands=['id'])
+def my_id(message):
+    bot.send_message(message.chat.id, f'🆔 Твой Telegram ID: {message.from_user.id}', reply_markup=main_menu())
+
+
+@bot.message_handler(commands=['help'])
+def help_command(message):
+    help_message(message)
+
+
+@bot.message_handler(commands=['paysupport'])
+def paysupport_command(message):
+    support_button(message)
 
 
 @bot.pre_checkout_query_handler(func=lambda query: True)
@@ -216,13 +386,14 @@ def refund(message):
         return
     uid = int(parts[1])
     charge_id = db.get_charge_id(uid)
+    paid_amount = db.get_purchase_amount(uid)
     if not charge_id:
         bot.reply_to(message, 'Покупка этого пользователя не найдена.')
         return
     try:
         bot.refund_star_payment(uid, charge_id)
         db.delete_purchase(uid)
-        bot.reply_to(message, f'✅ Возврат {PRICE_STARS} ⭐ пользователю {uid} выполнен, доступ закрыт.')
+        bot.reply_to(message, f'✅ Возврат {paid_amount or PRICE_STARS} ⭐ пользователю {uid} выполнен, доступ закрыт.')
     except Exception as e:
         bot.reply_to(message, f'Не удалось вернуть: {e}')
 
@@ -341,12 +512,31 @@ def process_broadcast(message):
     bot.send_message(message.chat.id, f'✅ Рассылка завершена.\nДоставлено: {sent}\nНе доставлено: {failed}')
 
 
+@bot.message_handler(content_types=['text'])
+def friendly_fallback(message):
+    """Вежливый ответ на обычный текст, который не является командой или кнопкой."""
+    text = (message.text or '').strip().lower()
+    if any(word in text for word in ('оплат', 'звезд', 'платеж', 'возврат', 'купил')):
+        support_button(message)
+        return
+    if any(word in text for word in ('привет', 'здаров', 'здравствуйте', 'хай', 'ку')):
+        answer = 'О, живой человек! Привет! 👋 Я на месте. Выбирай кнопку меню — устроим проверку на трешоустойчивость. 💀'
+    elif any(word in text for word in ('спасибо', 'благодар')):
+        answer = 'Всегда пожалуйста! 😎 Не благодари, лучше пройди тест и проверь, кто из вас двоих главный источник хаоса.'
+    elif text.startswith('/'):
+        answer = 'Такой команды я пока не знаю. Нажми «❓ Помощь» — там весь список моих талантов. 🤖'
+    else:
+        answer = 'Я пока не всезнающий ИИ, а бот с характером. 😁 Выбери кнопку меню снизу — там игры, статистика, рейтинг и немного треша.'
+    bot.send_message(message.chat.id, answer, reply_markup=main_menu())
+
+
 def run_bot():
     # Регистрируем команды для всех личных чатов при каждом запуске.
     # Это помогает восстановить подсказки команд, даже если список в Telegram не отображается.
     try:
         commands = [
             telebot.types.BotCommand('start', 'Запустить бота'),
+            telebot.types.BotCommand('menu', 'Открыть главное меню'),
             telebot.types.BotCommand('help', 'Помощь и список команд'),
             telebot.types.BotCommand('id', 'Узнать свой Telegram ID'),
             telebot.types.BotCommand('paysupport', 'Поддержка по платежам'),
