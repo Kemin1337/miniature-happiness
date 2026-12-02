@@ -1,6 +1,8 @@
+import base64
 import hashlib
 import hmac
 import html
+import io
 import json
 import os
 import threading
@@ -24,22 +26,59 @@ ADMIN_ID = int(_admin) if _admin.isdigit() else 0  # ваш Telegram ID (тол�
 SUPPORT = os.environ.get('SUPPORT_CONTACT', 'напишите администратору бота')
 
 GAME_URL = 'https://kemin1337.github.io/miniature-happiness/'
-PRICE_STARS = 149
 INIT_DATA_MAX_AGE = 7 * 24 * 3600
 
-# Платные вопросы лучше хранить в переменной HARD_QUESTIONS_JSON на Render, а не в публичном репозитории.
-# Если переменной нет — читаем файл hard_questions.json (удобно для локальных тестов).
-_hq = os.environ.get('HARD_QUESTIONS_JSON')
-if _hq:
-    HARD_QUESTIONS = json.loads(_hq)
-else:
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hard_questions.json'), encoding='utf-8') as f:
-        HARD_QUESTIONS = json.load(f)
+# Платные паки. Цена — в звёздах (Telegram Stars). Сами вопросы лежат отдельно, в секретном файле (см. ниже).
+PACKS = {
+    'hard':    {'title': 'Хардкор',            'price': 149},
+    'family':  {'title': 'Семья и будущее',    'price': 99},
+    'secrets': {'title': 'Секреты и соцсети',  'price': 99},
+}
+BUNDLE_DISCOUNT = 0.25  # скидка на набор «все оставшиеся платные паки»
+
+
+def load_pack_questions():
+    """Вопросы платных паков не должны лежать в публичном репозитории. Ищем их по очереди:
+    1) переменная PAID_PACKS_JSON; 2) секретный файл Render /etc/secrets/paid_packs.json;
+    3) файл paid_packs.json рядом с main.py (для локальных тестов);
+    4) старая переменная HARD_QUESTIONS_JSON (только пак «Хардкор»)."""
+    raw = os.environ.get('PAID_PACKS_JSON')
+    if raw:
+        return json.loads(raw)
+    here = os.path.dirname(os.path.abspath(__file__))
+    for path in ('/etc/secrets/paid_packs.json', os.path.join(here, 'paid_packs.json')):
+        if os.path.exists(path):
+            with open(path, encoding='utf-8') as f:
+                return json.load(f)
+    legacy = os.environ.get('HARD_QUESTIONS_JSON')
+    if legacy:
+        return {'hard': json.loads(legacy)}
+    raise RuntimeError('Не найдены вопросы платных паков: задайте PAID_PACKS_JSON или секретный файл paid_packs.json')
+
+
+PACK_QUESTIONS = load_pack_questions()
+PACKS = {pid: meta for pid, meta in PACKS.items() if PACK_QUESTIONS.get(pid)}  # продаём только паки, у которых есть вопросы
 
 db.init()
 bot = telebot.TeleBot(TOKEN)
 app = Flask(__name__)
+app.config['MAX_CONTENT_LENGTH'] = 4 * 1024 * 1024  # картинки результата
 CORS(app)
+_last_card = {}  # user_id -> время последней отправки картинки (защита от спама)
+
+
+# ---------- цены и доступ ----------
+def owned_packs(uid):
+    """Какие платные паки открыты у пользователя."""
+    return {p for p in db.owned(uid) if p in PACKS}
+
+
+def bundle_price(uid):
+    """Цена набора «все оставшиеся паки» для пользователя или None, если набор не нужен (осталось меньше двух)."""
+    left = [p for p in PACKS if p not in owned_packs(uid)]
+    if len(left) < 2:
+        return None
+    return max(1, round(sum(PACKS[p]['price'] for p in left) * (1 - BUNDLE_DISCOUNT)))
 
 
 # ---------- проверка, что запрос действительно от пользователя Telegram ----------
@@ -63,9 +102,9 @@ def user_from_init_data(init_data):
         return None
 
 
-def auth_user():
+def read_request():
     body = request.get_json(silent=True) or {}
-    return user_from_init_data(body.get('initData', ''))
+    return user_from_init_data(body.get('initData', '')), body
 
 
 def bad_auth():
@@ -75,15 +114,20 @@ def bad_auth():
 # ---------- API для игры ----------
 @app.route('/status', methods=['POST'])
 def status():
-    uid = auth_user()
+    uid, _ = read_request()
     if not uid:
         return bad_auth()
-    return jsonify({'ok': True, 'paid': db.has_purchase(uid)})
+    return jsonify({
+        'ok': True,
+        'owned': sorted(owned_packs(uid)),
+        'prices': {p: m['price'] for p, m in PACKS.items()},
+        'bundle_price': bundle_price(uid),
+    })
 
 
 @app.route('/game-start', methods=['POST'])
 def game_start():
-    uid = auth_user()
+    uid, _ = read_request()
     if not uid:
         return bad_auth()
     db.track_game(uid, completed=False)
@@ -92,44 +136,96 @@ def game_start():
 
 @app.route('/game-finish', methods=['POST'])
 def game_finish():
-    uid = auth_user()
+    uid, _ = read_request()
     if not uid:
         return bad_auth()
     db.track_game(uid, completed=True)
     return jsonify({'ok': True})
 
 
-@app.route('/hard-questions', methods=['POST'])
-def hard_questions():
-    uid = auth_user()
+@app.route('/pack-questions', methods=['POST'])
+def pack_questions():
+    uid, body = read_request()
     if not uid:
         return bad_auth()
-    if not db.has_purchase(uid):
+    pack = body.get('pack')
+    if pack not in PACKS:
+        return jsonify({'ok': False, 'error': 'unknown_pack'}), 404
+    if pack not in owned_packs(uid):
         return jsonify({'ok': False, 'error': 'not_paid'}), 402
-    return jsonify({'ok': True, 'questions': HARD_QUESTIONS})
+    return jsonify({'ok': True, 'questions': PACK_QUESTIONS[pack]})
+
+
+@app.route('/preview', methods=['POST'])
+def preview():
+    """Один пробный вопрос из платного пака. Для каждого пользователя он всегда один и тот же."""
+    uid, body = read_request()
+    if not uid:
+        return bad_auth()
+    pack = body.get('pack')
+    if pack not in PACKS:
+        return jsonify({'ok': False, 'error': 'unknown_pack'}), 404
+    questions = [q for q in PACK_QUESTIONS[pack] if q.get('b') != 'босс'] or PACK_QUESTIONS[pack]
+    q = questions[uid % len(questions)]
+    return jsonify({'ok': True, 'question': q['t'], 'total': len(PACK_QUESTIONS[pack])})
 
 
 @app.route('/create-invoice', methods=['POST'])
 def create_invoice():
-    uid = auth_user()
+    uid, body = read_request()
     if not uid:
         return bad_auth()
-    if db.has_purchase(uid):
-        return jsonify({'ok': False, 'error': 'already_paid'}), 409
+    pack = body.get('pack')
+    have = owned_packs(uid)
+    if pack == 'bundle':
+        price = bundle_price(uid)
+        if price is None:
+            return jsonify({'ok': False, 'error': 'already_paid'}), 409
+        title = 'Все платные паки'
+        description = 'Доступ ко всем платным пакам вопросов: ' + ', '.join(PACKS[p]['title'] for p in PACKS if p not in have) + '.'
+    elif pack in PACKS:
+        if pack in have:
+            return jsonify({'ok': False, 'error': 'already_paid'}), 409
+        price = PACKS[pack]['price']
+        title = f"Пак «{PACKS[pack]['title']}»"
+        description = f"Полный доступ к паку вопросов «{PACKS[pack]['title']}»."
+    else:
+        return jsonify({'ok': False, 'error': 'unknown_pack'}), 404
     try:
         # Telegram Stars: валюта XTR, provider_token пустой, сумма — в звёздах
         link = bot.create_invoice_link(
-            title='Режим «Хардкор»',
-            description='Полный доступ к режиму «Хардкор»: треш, юмор, измена, деньги + босс-вопросы.',
-            payload=f'hardcore:{uid}',
-            provider_token='',
-            currency='XTR',
-            prices=[LabeledPrice(label='Режим «Хардкор»', amount=PRICE_STARS)]
+            title=title, description=description,
+            payload=f'{pack}:{uid}',
+            provider_token='', currency='XTR',
+            prices=[LabeledPrice(label=title, amount=price)]
         )
         return jsonify({'ok': True, 'link': link})
     except Exception as e:
         print(f'Ошибка создания счета: {e}')
         return jsonify({'ok': False, 'error': str(e)}), 500
+
+
+@app.route('/send-card', methods=['POST'])
+def send_card():
+    """Принимает PNG с результатом игры и присылает его пользователю в чат с ботом."""
+    uid, body = read_request()
+    if not uid:
+        return bad_auth()
+    now = time.time()
+    if now - _last_card.get(uid, 0) < 10:
+        return jsonify({'ok': False, 'error': 'Подождите несколько секунд'}), 429
+    try:
+        data = base64.b64decode(body.get('image', '').split(',', 1)[-1], validate=True)
+        if not data.startswith(b'\x89PNG') or len(data) > 3 * 1024 * 1024:
+            raise ValueError('bad image')
+        _last_card[uid] = now
+        photo = io.BytesIO(data)
+        photo.name = 'result.png'
+        bot.send_photo(uid, photo, caption='Наш результат в Треш-тесте 🔥\nПерешлите другу или выложите в историю!\nИграть: https://t.me/TreshCheckBot')
+        return jsonify({'ok': True})
+    except Exception as e:
+        print(f'Ошибка отправки картинки: {e}')
+        return jsonify({'ok': False, 'error': 'Не удалось отправить картинку'}), 400
 
 
 @app.route('/', methods=['GET'])
@@ -144,7 +240,7 @@ MENU_STATS = '📊 Моя статистика'
 MENU_TOP = '🏆 Рейтинг'
 MENU_QUESTION = '🎲 Вопрос дня'
 MENU_MOOD = '😂 Поднять настроение'
-MENU_HARD = '⭐ Хардкор'
+MENU_HARD = '⭐ Платные паки'
 MENU_HELP = '❓ Помощь'
 MENU_SUPPORT = '🆘 Поддержка'
 MENU_ID = '🆔 Мой ID'
@@ -154,12 +250,21 @@ MENU_IDEA = '💡 Предложить идею'
 def main_menu():
     """Постоянная клавиатура под полем ввода в личном чате."""
     markup = ReplyKeyboardMarkup(resize_keyboard=True, is_persistent=True, row_width=2)
-    markup.add(KeyboardButton(MENU_PLAY, web_app=WebAppInfo(url=GAME_URL)))
+    # Важно: кнопка клавиатуры с web_app запускает игру БЕЗ подписанных данных пользователя (initData),
+    # и тогда покупка не работает. Поэтому «Играть» — обычная кнопка, а игру открывает inline-кнопка (play_button).
+    markup.add(KeyboardButton(MENU_PLAY))
     markup.row(KeyboardButton(MENU_STATS), KeyboardButton(MENU_TOP))
     markup.row(KeyboardButton(MENU_QUESTION), KeyboardButton(MENU_MOOD))
     markup.row(KeyboardButton(MENU_HARD), KeyboardButton(MENU_HELP))
     markup.row(KeyboardButton(MENU_IDEA), KeyboardButton(MENU_SUPPORT))
     markup.row(KeyboardButton(MENU_ID))
+    return markup
+
+
+def play_button():
+    """Inline-кнопка запуска игры: только так Telegram передаёт игре initData (нужно для покупок и статистики)."""
+    markup = InlineKeyboardMarkup()
+    markup.add(InlineKeyboardButton('🚀 Открыть игру', web_app=WebAppInfo(url=GAME_URL)))
     return markup
 
 
@@ -169,12 +274,13 @@ def send_welcome(message):
         "ЙООО! Добро пожаловать в *Треш-тест для пар* 🔥\n\n"
         "Здесь проверяют отношения, чувство юмора и способность "
         "не начать спор из-за ответа «НЕТ». 💀\n\n"
-        "Выбирай кнопку в меню снизу. Кнопка «Играть» сразу откроет тест.\n\n"
+        "Выбирай кнопку в меню снизу. Кнопка «Играть» пришлёт кнопку запуска теста.\n\n"
         "Если бот долго молчал — он не игнорит, он просто просыпается на своей "
         "цифровой раскладушке. 💤",
         reply_markup=main_menu(),
         parse_mode='Markdown'
     )
+    bot.send_message(message.chat.id, '👇 Жми, чтобы начать:', reply_markup=play_button())
 
 
 @bot.message_handler(commands=['start'])
@@ -189,17 +295,22 @@ def menu_command(message):
     send_welcome(message)
 
 
+@bot.message_handler(func=lambda message: message.text == MENU_PLAY)
+def play_game(message):
+    bot.send_message(message.chat.id, '🎮 Жми кнопку — откроется игра 👇', reply_markup=play_button())
+
+
 @bot.message_handler(func=lambda message: message.text == MENU_STATS)
 def personal_stats(message):
-    starts, games, completed, first_seen, last_seen, paid = db.user_stats(message.from_user.id)
-    status = 'разблокирован ✅' if paid else f'не куплен (⭐ {PRICE_STARS})'
+    starts, games, completed, first_seen, last_seen, packs_open = db.user_stats(message.from_user.id)
+    status = f'{packs_open} из {len(PACKS)} ✅' if packs_open else 'пока нет'
     bot.send_message(
         message.chat.id,
         "📊 *ТВОЁ ДОСЬЕ ТРЕШЕВОГО ИГРОКА*\n\n"
         f"👋 Запусков бота: *{starts}*\n"
         f"🎮 Начато игр: *{games}*\n"
         f"🏁 Завершено игр: *{completed}*\n"
-        f"⭐ Хардкор: *{status}*\n\n"
+        f"⭐ Платных паков открыто: *{status}*\n\n"
         "Статистика честная. В отличие от обещания «я только один вопросик». 😏",
         reply_markup=main_menu(), parse_mode='Markdown'
     )
@@ -223,20 +334,20 @@ def leaderboard(message):
 
 
 DAILY_QUESTIONS = [
-    'Если бы партнёр мог читать твои мысли 10 минут, ты бы согласился?',
+    'Ты согласишься, чтобы партнёр 10 минут читал твои мысли?',
     'Кто из вас дольше продержится без телефона?',
     'Можно ли считать «я уже выхожу» ложью, если человек ещё в полотенце?',
-    'Ты бы доверил партнёру выбрать тебе новую причёску вслепую?',
+    'Ты доверишь партнёру выбрать тебе причёску вслепую?',
     'Кто из вас первым начнёт спорить, выбирая фильм, а потом уснёт?',
     'Если бы ваши отношения были сериалом, это была бы комедия или триллер?',
-    'Ты бы отдал партнёру последний кусок пиццы без внутреннего сожаления?',
+    'Ты отдашь партнёру последний кусок пиццы без внутреннего сожаления?',
     'Кто из вас лучше выживет неделю без доставки еды?',
     'Считается ли «я не голоден» приглашением доесть чужую картошку?',
-    'Вы бы смогли вместе собрать шкаф без ссоры и лишних деталей?'
+    'Вы сможете вместе собрать шкаф без ссоры и лишних деталей?'
 ]
 
 MOOD_LINES = [
-    'Ты не обязан быть идеальным. Даже Wi-Fi иногда без настроения. 📶',
+    'Тебе не нужно быть идеальным. Даже Wi-Fi иногда без настроения. 📶',
     'Если сегодня всё пошло не по плану — поздравляю, ты в режиме «Хардкор». 💀',
     'Главное — не терять лицо. Особенно если оно уже в сторис. 🤳',
     'Ты справишься. А если нет — сделай вид, что так и было задумано. 😎',
@@ -262,13 +373,16 @@ def mood(message):
 
 
 @bot.message_handler(func=lambda message: message.text == MENU_HARD)
-def hardcore_info(message):
-    if db.has_purchase(message.from_user.id):
-        answer = '⭐ *Хардкор уже открыт!*\n\nТы официально выбрал сложность «зачем мне спокойная жизнь». Заходи в игру и включай режим. 💀'
-    else:
-        answer = (f'⭐ *РЕЖИМ «ХАРДКОР»*\n\nОдин раз покупаешь за *{PRICE_STARS} ⭐* — доступ остаётся за твоим Telegram-аккаунтом.\n'
-                  'Внутри — самые острые вопросы и босс-уровень.\n\n'
-                  'Покупка доступна в самой игре через кнопку разблокировки.')
+def paid_packs_info(message):
+    have = owned_packs(message.from_user.id)
+    lines = []
+    for pid, meta in PACKS.items():
+        mark = '✅ куплен' if pid in have else f'{meta["price"]} ⭐'
+        lines.append(f'• *{meta["title"]}* — {len(PACK_QUESTIONS[pid])} вопросов — {mark}')
+    answer = ('⭐ *ПЛАТНЫЕ ПАКИ*\n\n' + '\n'.join(lines) +
+              '\n\nКаждый пак покупается один раз и остаётся за твоим Telegram-аккаунтом. '
+              'Если взять сразу несколько, в игре будет скидка 25% на набор.\n'
+              'Покупка — в самой игре: открой её кнопкой «🚀 Открыть игру» и выбери пак.')
     bot.send_message(message.chat.id, answer, reply_markup=main_menu(), parse_mode='Markdown')
 
 
@@ -282,7 +396,7 @@ def help_message(message):
         '🏆 *Рейтинг* — попасть в зал славы.\n'
         '🎲 *Вопрос дня* — получить тему для разговора.\n'
         '😂 *Поднять настроение* — порция цифрового бреда.\n'
-        '⭐ *Хардкор* — информация о платном режиме.\n'
+        '⭐ *Платные паки* — что есть и сколько стоит.\n'
         '🆔 *Мой ID* — узнать свой Telegram ID.\n'
         '🆘 *Поддержка* — помощь с оплатой.\n'
         '💡 *Предложить идею* — отправить предложение разработчику.\n\n'
@@ -296,7 +410,7 @@ def support_button(message):
     bot.send_message(
         message.chat.id,
         '🆘 *ПОДДЕРЖКА И ОПЛАТА*\n\n'
-        f'Режим «Хардкор» покупается один раз за {PRICE_STARS} ⭐ и привязывается к Telegram-аккаунту.\n'
+        'Платные паки покупаются один раз за звёзды ⭐ и привязываются к Telegram-аккаунту.\n'
         f'Если оплата прошла, а доступ не появился, напиши: {SUPPORT}.\n\n'
         'Не отправляй никому код входа или пароль — поддержке они не нужны.',
         reply_markup=main_menu(), parse_mode='Markdown'
@@ -354,22 +468,35 @@ def paysupport_command(message):
     support_button(message)
 
 
+def parse_payload(payload):
+    pack, _, uid = payload.partition(':')
+    return pack, int(uid) if uid.isdigit() else 0
+
+
 @bot.pre_checkout_query_handler(func=lambda query: True)
 def checkout(query):
-    # Не даём оплатить второй раз
-    if db.has_purchase(query.from_user.id):
-        bot.answer_pre_checkout_query(query.id, ok=False, error_message='Режим «Хардкор» у вас уже куплен.')
-    else:
+    pack, uid = parse_payload(query.invoice_payload)
+    valid = uid == query.from_user.id and (
+        (pack == 'bundle' and bundle_price(uid) is not None) or
+        (pack in PACKS and pack not in owned_packs(uid))
+    )
+    if valid:
         bot.answer_pre_checkout_query(query.id, ok=True)
+    else:
+        bot.answer_pre_checkout_query(query.id, ok=False, error_message='Этот пак у вас уже куплен.')
 
 
 @bot.message_handler(content_types=['successful_payment'])
 def got_payment(message):
     pay = message.successful_payment
-    db.add_purchase(message.from_user.id, pay.telegram_payment_charge_id, pay.total_amount)
+    uid = message.from_user.id
+    pack, _ = parse_payload(pay.invoice_payload)
+    packs = [p for p in PACKS if p not in owned_packs(uid)] if pack == 'bundle' else [pack]
+    db.grant(uid, packs, pay.telegram_payment_charge_id, pay.total_amount)
+    names = ', '.join(f'«{PACKS[p]["title"]}»' for p in packs if p in PACKS)
     bot.send_message(
         message.chat.id,
-        '✅ Оплата прошла! Режим «Хардкор» разблокирован.\n\n'
+        f'✅ Оплата прошла! Открыто: {names}.\n\n'
         'Возвращайтесь в игру через кнопку «Играть»! 🔥'
     )
 
@@ -377,23 +504,31 @@ def got_payment(message):
 # ---------- команды администратора ----------
 @bot.message_handler(commands=['refund'])
 def refund(message):
-    """/refund <user_id> — вернуть звёзды и закрыть доступ."""
-    if message.from_user.id != ADMIN_ID:
+    """/refund <user_id> [пак] — вернуть звёзды за платёж и закрыть доступ (для набора закрываются все его паки)."""
+    if not is_admin(message.from_user.id):
         return
     parts = message.text.split()
-    if len(parts) != 2 or not parts[1].isdigit():
-        bot.reply_to(message, 'Использование: /refund <user_id>')
+    if len(parts) not in (2, 3) or not parts[1].isdigit():
+        bot.reply_to(message, 'Использование: /refund <user_id> [hard|family|secrets]')
         return
     uid = int(parts[1])
-    charge_id = db.get_charge_id(uid)
-    paid_amount = db.get_purchase_amount(uid)
-    if not charge_id:
-        bot.reply_to(message, 'Покупка этого пользователя не найдена.')
+    charges = db.charges(uid)
+    if not charges:
+        bot.reply_to(message, 'Покупки этого пользователя не найдены.')
+        return
+    if len(parts) == 3:
+        matching = [c for c, packs in charges.items() if parts[2] in packs]
+    else:
+        matching = list(charges) if len(charges) == 1 else []
+    if len(matching) != 1:
+        info = '; '.join(', '.join(p) for p in charges.values())
+        bot.reply_to(message, f'Уточните пак: /refund {uid} <пак>. У пользователя куплено: {info}')
         return
     try:
-        bot.refund_star_payment(uid, charge_id)
-        db.delete_purchase(uid)
-        bot.reply_to(message, f'✅ Возврат {paid_amount or PRICE_STARS} ⭐ пользователю {uid} выполнен, доступ закрыт.')
+        bot.refund_star_payment(uid, matching[0])
+        closed = ', '.join(charges[matching[0]])
+        db.delete_charge(uid, matching[0])
+        bot.reply_to(message, f'✅ Возврат пользователю {uid} выполнен, доступ закрыт: {closed}.')
     except Exception as e:
         bot.reply_to(message, f'Не удалось вернуть: {e}')
 
@@ -481,8 +616,10 @@ def admin_callbacks(call):
                               reply_markup=markup)
     elif action == 'purchases':
         count, total = db.stats()
+        per_pack = db.pack_counts()
+        by_pack = '\n'.join(f'• {PACKS[p]["title"]}: {n}' for p, n in per_pack.items() if p in PACKS) or '—'
         markup = InlineKeyboardMarkup().add(InlineKeyboardButton('⬅️ В меню', callback_data='admin:home'))
-        bot.edit_message_text(f'💳 *Покупки*\n\nУспешных оплат: *{count}*\nПолучено: *{total}* ⭐',
+        bot.edit_message_text(f'💳 *Покупки*\n\nУспешных оплат: *{count}*\nПолучено: *{total}* ⭐\n\nОткрыто паков:\n{by_pack}',
                               call.message.chat.id, call.message.message_id,
                               reply_markup=markup, parse_mode='Markdown')
     elif action == 'broadcast':
