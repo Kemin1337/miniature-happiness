@@ -39,23 +39,48 @@ PACKS = {
 BUNDLE_DISCOUNT = 0.25  # скидка на набор «все оставшиеся платные паки»
 
 
+def parse_packs(raw, source):
+    """Разбирает JSON с вопросами и прощает типичные ошибки вставки: BOM, лишние кавычки, текст до/после.
+    Возвращает словарь {пак: [вопросы]} или None (тогда в логах будет подсказка, что не так)."""
+    text = (raw or '').strip().lstrip('\ufeff')
+    start, end = text.find('{'), text.rfind('}')
+    if start == -1 or end <= start:
+        print(f'ВНИМАНИЕ: значение {source} не похоже на JSON (длина {len(text)}, '
+              f'код первого символа {ord(text[0]) if text else "-"}). Вставьте заново весь текст из файла PAID_PACKS_JSON.txt.')
+        return None
+    try:
+        data = json.loads(text[start:end + 1])
+    except ValueError as e:
+        print(f'ВНИМАНИЕ: {source} вставлено не полностью или с искажениями ({e}). Вставьте заново весь текст из файла.')
+        return None
+    if not isinstance(data, dict) or not all(isinstance(v, list) for v in data.values()):
+        print(f'ВНИМАНИЕ: {source} должно быть словарём вида {{"hard": [...], "family": [...], "secrets": [...]}}.')
+        return None
+    return data
+
+
 def load_pack_questions():
     """Вопросы платных паков не должны лежать в публичном репозитории. Ищем их по очереди:
-    1) переменная PAID_PACKS_JSON; 2) секретный файл Render /etc/secrets/paid_packs.json;
+    1) PAID_PACKS_JSON (переменная или Secret File); 2) секретный файл paid_packs.json;
     3) файл paid_packs.json рядом с main.py (для локальных тестов);
     4) старая переменная HARD_QUESTIONS_JSON (только пак «Хардкор»)."""
-    raw = db.cfg('PAID_PACKS_JSON')
-    if raw:
-        return json.loads(raw)
+    data = parse_packs(db.cfg('PAID_PACKS_JSON'), 'PAID_PACKS_JSON') if db.cfg('PAID_PACKS_JSON') else None
+    if data:
+        return data
     here = os.path.dirname(os.path.abspath(__file__))
     for path in ('/etc/secrets/paid_packs.json', os.path.join(here, 'paid_packs.json')):
         if os.path.exists(path):
             with open(path, encoding='utf-8') as f:
-                return json.load(f)
+                data = parse_packs(f.read(), path)
+            if data:
+                return data
     legacy = db.cfg('HARD_QUESTIONS_JSON')
     if legacy:
-        return {'hard': json.loads(legacy)}
-    raise RuntimeError('Не найдены вопросы платных паков: задайте PAID_PACKS_JSON или секретный файл paid_packs.json')
+        try:
+            return {'hard': json.loads(legacy[legacy.find('['):legacy.rfind(']') + 1])}
+        except ValueError:
+            print('ВНИМАНИЕ: HARD_QUESTIONS_JSON тоже не читается.')
+    raise RuntimeError('Не найдены вопросы платных паков: проверьте переменную PAID_PACKS_JSON (см. сообщения «ВНИМАНИЕ» выше в логах)')
 
 
 PACK_QUESTIONS = load_pack_questions()
