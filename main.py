@@ -20,10 +20,12 @@ from flask_cors import CORS
 import db
 
 # Переменные окружения (на Render: Environment)
-TOKEN = os.environ['BOT_TOKEN']              # токен от BotFather
-_admin = os.environ.get('ADMIN_ID', '').strip()
+TOKEN = db.cfg('BOT_TOKEN')                   # токен от BotFather
+if not TOKEN:
+    raise RuntimeError('Не задан BOT_TOKEN: добавьте его в Render (Environment Variables или Secret Files)')
+_admin = db.cfg('ADMIN_ID')
 ADMIN_ID = int(_admin) if _admin.isdigit() else 0  # ваш Telegram ID (только цифры) — для /refund и /stats
-SUPPORT = os.environ.get('SUPPORT_CONTACT', 'напишите администратору бота')
+SUPPORT = db.cfg('SUPPORT_CONTACT', 'напишите администратору бота')
 
 GAME_URL = 'https://kemin1337.github.io/miniature-happiness/'
 INIT_DATA_MAX_AGE = 7 * 24 * 3600
@@ -42,7 +44,7 @@ def load_pack_questions():
     1) переменная PAID_PACKS_JSON; 2) секретный файл Render /etc/secrets/paid_packs.json;
     3) файл paid_packs.json рядом с main.py (для локальных тестов);
     4) старая переменная HARD_QUESTIONS_JSON (только пак «Хардкор»)."""
-    raw = os.environ.get('PAID_PACKS_JSON')
+    raw = db.cfg('PAID_PACKS_JSON')
     if raw:
         return json.loads(raw)
     here = os.path.dirname(os.path.abspath(__file__))
@@ -50,7 +52,7 @@ def load_pack_questions():
         if os.path.exists(path):
             with open(path, encoding='utf-8') as f:
                 return json.load(f)
-    legacy = os.environ.get('HARD_QUESTIONS_JSON')
+    legacy = db.cfg('HARD_QUESTIONS_JSON')
     if legacy:
         return {'hard': json.loads(legacy)}
     raise RuntimeError('Не найдены вопросы платных паков: задайте PAID_PACKS_JSON или секретный файл paid_packs.json')
