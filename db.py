@@ -3,8 +3,23 @@ import os
 import sqlite3
 import threading
 
-DATABASE_URL = os.environ.get('DATABASE_URL')
 _lock = threading.Lock()
+
+
+def cfg(name, default=''):
+    """Читает настройку из переменной окружения Render, а если её нет — из Secret File с таким же именем.
+    Так всё работает, куда бы вы её ни добавили: в Environment Variables или в Secret Files."""
+    value = os.environ.get(name)
+    if value:
+        return value.strip()
+    try:
+        with open(f'/etc/secrets/{name}', encoding='utf-8') as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+DATABASE_URL = cfg('DATABASE_URL') or None
 
 if DATABASE_URL:
     import psycopg2
@@ -16,7 +31,7 @@ else:
     PH = '?'
 
     def _connect():
-        return sqlite3.connect(os.environ.get('SQLITE_PATH', 'purchases.db'))
+        return sqlite3.connect(cfg('SQLITE_PATH', 'purchases.db'))
 
 
 def _run(sql, params=(), fetch=None):
