@@ -10,19 +10,15 @@
 <body>
 <div class="game">
     <h1>Треш-тест <span>для пар</span></h1>
-    <div class="subtitle">гигиена · границы · доверие · измена · деньги</div>
+    <div class="subtitle">быт · границы · доверие · семья · секреты</div>
     
     <!-- Экран старта -->
     <div id="startScreen" class="screen active">
         <div class="rules">
             <b>Правила:</b><br>• Отвечайте по очереди и не подглядывайте друг за другом.<br>• После второго ответа вы увидите, совпали вы или нет.<br>• Совпало — +1 балл паре. Разошлось — бонус-вопрос «А если бы...».<br>• <b>Стоп-слово</b> — кнопка «Стоп», вопрос пропускается без штрафа.<br>• <span class="warn">Важно:</span> вопросы про измену, деньги и семью — это игра, а не проверка. Отвечайте честно, но не превращайте это в ссору.
         </div>
-        <div class="modes">
-            <button class="mode-btn" data-mode="light"><span class="mode-title">🌿 Лайт</span><span class="mode-desc">10 вопросов: быт и гигиена.</span></button>
-            <button class="mode-btn" data-mode="standard"><span class="mode-title">🔥 Стандарт</span><span class="mode-desc">20 вопросов: гигиена + границы.</span></button>
-            <button class="mode-btn" data-mode="hard"><span class="mode-title">💀 Хардкор</span><span class="mode-desc">39 вопросов: треш, юмор, измена, деньги + босс.</span></button>
-        </div>
-        <button class="buy-btn" id="btnBuy">⭐ Разблокировать «Хардкор» — 149 Stars</button>
+        <div class="modes" id="modes"></div>
+        <button class="buy-btn" id="btnBuy" style="display:none;">⭐ Все оставшиеся паки</button>
     </div>
 
     <!-- Экран игры -->
@@ -58,10 +54,12 @@
         <div id="braveVerdict" style="text-align:center; margin-bottom:16px; font-size:1rem;"></div>
         <div class="disputed" id="disputedBlock" style="display:none;"></div>
         
+        <button class="next-btn" id="btnCard" style="margin-bottom:10px;">🖼 Картинка с результатом</button>
         <button class="next-btn" id="btnRestart">Играть снова</button>
         <button class="restart-btn" id="btnMenu2" style="margin-top: 10px;">🏠 В главное меню</button>
     </div>
 </div>
+<div id="cardOverlay" class="card-overlay" style="display:none;"><div>Удерживайте картинку, чтобы сохранить</div><img id="cardImg" alt="Результат"><button class="stop-btn" id="cardClose">Закрыть</button></div>
 <script src="script.js"></script>
 </body>
 </html>
