@@ -119,3 +119,6 @@ h1 span { color: var(--accent); }
 .mode-tag { font-size: .8rem; font-weight: 700; color: #f39c12; white-space: nowrap; }
 .mode-tag.owned { color: var(--yes); }
 .mode-btn.loading { opacity: .6; pointer-events: none; }
+.notice { background: rgba(255,77,109,.12); border: 1px solid var(--accent); border-radius: 12px; padding: 10px 12px; font-size: .85rem; margin-bottom: 12px; }
+.retry-btn { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 4px 10px; margin-left: 6px; cursor: pointer; font-weight: 700; }
+.version { text-align: center; color: var(--muted); opacity: .5; font-size: .7rem; padding: 6px 0 16px; }
