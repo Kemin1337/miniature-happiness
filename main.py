@@ -1,4 +1,5 @@
 import base64
+import re
 import hashlib
 import hmac
 import html
@@ -14,7 +15,7 @@ from telebot.types import (
     LabeledPrice, WebAppInfo, InlineKeyboardMarkup, InlineKeyboardButton,
     ReplyKeyboardMarkup, KeyboardButton,
 )
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, g
 from flask_cors import CORS
 
 import db
@@ -29,6 +30,7 @@ SUPPORT = db.cfg('SUPPORT_CONTACT', 'напишите администратор
 
 GAME_URL = 'https://kemin1337.github.io/miniature-happiness/'
 INIT_DATA_MAX_AGE = 7 * 24 * 3600
+VERSION = 'v4.2'
 
 # Платные паки. Цена — в звёздах (Telegram Stars). Сами вопросы лежат отдельно, в секретном файле (см. ниже).
 PACKS = {
@@ -95,6 +97,15 @@ _last_card = {}  # user_id -> время последней отправки к�
 
 
 # ---------- цены и доступ ----------
+def plural(n, one, few, many):
+    """1 вопрос, 2 вопроса, 5 вопросов."""
+    if n % 10 == 1 and n % 100 != 11:
+        return one
+    if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+        return few
+    return many
+
+
 def owned_packs(uid):
     """Какие платные паки открыты у пользователя."""
     return {p for p in db.owned(uid) if p in PACKS}
@@ -109,8 +120,12 @@ def bundle_price(uid):
 
 
 # ---------- проверка, что запрос действительно от пользователя Telegram ----------
-def user_from_init_data(init_data):
-    """Проверяет подпись initData мини-приложения и возвращает id пользователя (или None)."""
+def check_init_data(init_data):
+    """Проверяет подпись initData мини-приложения. Возвращает (id пользователя, None) или (None, причина отказа):
+    no_init_data — игру открыли не inline-кнопкой; bad_signature — подпись не сошлась (токен на сервере не от этого бота);
+    expired — данные устарели; malformed — данные повреждены."""
+    if not init_data:
+        return None, 'no_init_data'
     try:
         data = dict(parse_qsl(init_data, keep_blank_values=True))
         received_hash = data.pop('hash')
@@ -118,24 +133,43 @@ def user_from_init_data(init_data):
         secret = hmac.new(b'WebAppData', TOKEN.encode(), hashlib.sha256).digest()
         expected = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
         if not hmac.compare_digest(expected, received_hash):
-            return None
+            return None, 'bad_signature'
         if time.time() - int(data.get('auth_date', 0)) > INIT_DATA_MAX_AGE:
-            return None
+            return None, 'expired'
         user = json.loads(data['user'])
         uid = int(user['id'])
-        db.touch_user(uid, user.get('username'), user.get('first_name'), user.get('last_name'))
-        return uid
     except Exception:
-        return None
+        return None, 'malformed'
+    try:
+        db.touch_user(uid, user.get('username'), user.get('first_name'), user.get('last_name'))
+    except Exception as e:  # сбой записи в базу не должен лишать человека доступа к игре
+        print(f'[db] не удалось обновить пользователя {uid}: {e}')
+    return uid, None
+
+
+def user_from_init_data(init_data):
+    return check_init_data(init_data)[0]
+
+
+AUTH_MESSAGES = {
+    'no_init_data': 'Игра открыта не тем способом. Напишите боту /start и нажмите кнопку «🚀 Открыть игру».',
+    'bad_signature': 'Сервер не узнал ваш аккаунт: токен бота на сервере не совпадает с токеном этого бота (администратору: проверьте BOT_TOKEN на Render).',
+    'expired': 'Данные входа устарели. Закройте игру и откройте её заново.',
+    'malformed': 'Данные входа повреждены. Закройте игру и откройте её заново.',
+}
 
 
 def read_request():
     body = request.get_json(silent=True) or {}
-    return user_from_init_data(body.get('initData', '')), body
+    uid, reason = check_init_data(body.get('initData', ''))
+    g.auth_reason = reason
+    return uid, body
 
 
 def bad_auth():
-    return jsonify({'ok': False, 'error': 'Откройте игру через Telegram'}), 401
+    reason = getattr(g, 'auth_reason', None) or 'malformed'
+    print(f'[auth] отказ в доступе: {reason}')
+    return jsonify({'ok': False, 'reason': reason, 'error': AUTH_MESSAGES.get(reason, 'Откройте игру через Telegram')}), 401
 
 
 # ---------- API для игры ----------
@@ -255,9 +289,27 @@ def send_card():
         return jsonify({'ok': False, 'error': 'Не удалось отправить картинку'}), 400
 
 
+_bot_username = []
+
+
+def bot_username():
+    if not _bot_username:
+        try:
+            _bot_username.append(bot.get_me().username)
+        except Exception as e:
+            return f'не удалось определить ({type(e).__name__})'
+    return _bot_username[0]
+
+
+def info_line():
+    storage = 'postgres' if db.DATABASE_URL else 'ВРЕМЕННЫЙ файл (DATABASE_URL не задан — покупки пропадут при перезапуске!)'
+    return f'ok | {VERSION} | бот: @{bot_username()} | паки: {", ".join(PACKS) or "нет"} | база: {storage}'
+
+
 @app.route('/', methods=['GET'])
 def health():
-    return 'ok'  # для пинга (UptimeRobot), чтобы бесплатный Render не засыпал
+    """Для пинга (UptimeRobot) — чтобы бесплатный Render не засыпал. Заодно показывает, что реально запущено."""
+    return info_line(), 200, {'Content-Type': 'text/plain; charset=utf-8'}
 
 
 # ---------- бот ----------
@@ -405,7 +457,8 @@ def paid_packs_info(message):
     lines = []
     for pid, meta in PACKS.items():
         mark = '✅ куплен' if pid in have else f'{meta["price"]} ⭐'
-        lines.append(f'• *{meta["title"]}* — {len(PACK_QUESTIONS[pid])} вопросов — {mark}')
+        n = len(PACK_QUESTIONS[pid])
+        lines.append(f'• *{meta["title"]}* — {n} {plural(n, "вопрос", "вопроса", "вопросов")} — {mark}')
     answer = ('⭐ *ПЛАТНЫЕ ПАКИ*\n\n' + '\n'.join(lines) +
               '\n\nКаждый пак покупается один раз и остаётся за твоим Telegram-аккаунтом. '
               'Если взять сразу несколько, в игре будет скидка 25% на набор.\n'
@@ -680,10 +733,10 @@ def process_broadcast(message):
 def friendly_fallback(message):
     """Вежливый ответ на обычный текст, который не является командой или кнопкой."""
     text = (message.text or '').strip().lower()
-    if any(word in text for word in ('оплат', 'звезд', 'платеж', 'возврат', 'купил')):
+    if any(word in text for word in ('оплат', 'звезд', 'звёзд', 'платеж', 'платёж', 'возврат', 'купил', 'подписк', 'не работает')):
         support_button(message)
         return
-    if any(word in text for word in ('привет', 'здаров', 'здравствуйте', 'хай', 'ку')):
+    if re.search(r'\b(привет|здаров\w*|здравствуй\w*|хай|ку|хелло|hi|hello)\b', text):
         answer = 'О, живой человек! Привет! 👋 Я на месте. Выбирай кнопку меню — устроим проверку на трешоустойчивость. 💀'
     elif any(word in text for word in ('спасибо', 'благодар')):
         answer = 'Всегда пожалуйста! 😎 Не благодари, лучше пройди тест и проверь, кто из вас двоих главный источник хаоса.'
@@ -721,5 +774,6 @@ def run_bot():
 
 
 if __name__ == '__main__':
+    print('Запуск:', info_line())
     threading.Thread(target=run_bot, daemon=True).start()
     app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 8080)))
