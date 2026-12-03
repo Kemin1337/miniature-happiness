@@ -155,7 +155,7 @@ const PAID_PACKS = [
 ];
 
 const NEED_INLINE = 'Игра открыта не тем способом, поэтому покупка недоступна. Закройте её, напишите боту /start и нажмите кнопку «🚀 Открыть игру» в чате.';
-const API = 'https://miniature-happiness-79za.onrender.com';
+const API = 'https://miniature-happiness-1-csyt.onrender.com';
 let owned = new Set();       // какие платные паки куплены (приходит с сервера)
 let bundlePrice = null;      // цена набора «все оставшиеся паки» (null — набор не нужен)
 const packCache = {};        // уже загруженные платные вопросы
