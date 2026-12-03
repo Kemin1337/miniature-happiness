@@ -156,10 +156,15 @@ const PAID_PACKS = [
 
 const NEED_INLINE = 'Игра открыта не тем способом, поэтому покупка недоступна. Закройте её, напишите боту /start и нажмите кнопку «🚀 Открыть игру» в чате.';
 const API = 'https://miniature-happiness-1-csyt.onrender.com';
+let statusError = null;      // почему не удалось проверить покупки (показываем пользователю)
 let owned = new Set();       // какие платные паки куплены (приходит с сервера)
 let bundlePrice = null;      // цена набора «все оставшиеся паки» (null — набор не нужен)
 const packCache = {};        // уже загруженные платные вопросы
 let lastResult = null;
+
+// Понятное объяснение ответа сервера с ошибкой авторизации
+const explain = (data) => data?.error || 'Неизвестная ошибка. Попробуйте позже.';
+const NETWORK_ERROR = 'Сервер не отвечает (возможно, он просыпается). Подождите минуту и нажмите «Повторить».';
 
 const questionWord = n => (n % 10 === 1 && n % 100 !== 11) ? 'вопрос' : ([2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100)) ? 'вопроса' : 'вопросов';
 
@@ -173,7 +178,8 @@ function renderModes() {
     const tag = has ? '<span class="mode-tag owned">✓ куплено</span>' : `<span class="mode-tag">🔒 ${p.price} ⭐</span>`;
     return `<button class="mode-btn paid" data-mode="${p.id}"><span class="mode-title">${p.emoji} ${p.title}${tag}</span><span class="mode-desc">${p.count} ${questionWord(p.count)}: ${p.desc}.</span></button>`;
   }).join('');
-  $('modes').innerHTML = `<div class="section-title">Бесплатно</div>${free}<div class="section-title">Платные паки</div>${paid}`;
+  const notice = statusError ? `<div class="notice">⚠️ ${statusError} <button id="btnRetry" class="retry-btn">Повторить</button></div>` : '';
+  $('modes').innerHTML = `${notice}<div class="section-title">Бесплатно</div>${free}<div class="section-title">Платные паки</div>${paid}`;
   const btn = $('btnBuy');
   if (bundlePrice) { btn.style.display = 'block'; btn.textContent = `⭐ Все оставшиеся паки — ${bundlePrice} ⭐ (скидка 25%)`; }
   else { btn.style.display = 'none'; }
@@ -193,11 +199,14 @@ async function refreshStatus() {
   try {
     const { data } = await api('/status');
     if (data.ok) {
+      statusError = null;
       owned = new Set(data.owned);
       bundlePrice = data.bundle_price;
       PAID_PACKS.forEach(p => { if (data.prices?.[p.id]) p.price = data.prices[p.id]; });
+    } else {
+      statusError = explain(data);
     }
-  } catch (e) {}
+  } catch (e) { statusError = NETWORK_ERROR; }
   renderModes();
 }
 
@@ -230,13 +239,14 @@ async function startGame(mode) {
   if (pack) {
     if (!tg?.initData) { tg ? tg.showAlert(NEED_INLINE) : alert('Откройте игру через бота @TreshCheckBot.'); return; }
     if (!owned.has(mode)) await refreshStatus();
+    if (statusError) { tg.showAlert(statusError); return; }
     if (!owned.has(mode)) { await offerPurchase(pack); return; }
     if (!packCache[mode]) {
       try {
         const { data } = await api('/pack-questions', { pack: mode });
-        if (!data.ok) { tg?.showAlert('Не удалось загрузить вопросы. Попробуйте позже.'); return; }
+        if (!data.ok) { tg?.showAlert(explain(data)); return; }
         packCache[mode] = data.questions;
-      } catch (e) { tg?.showAlert('Ошибка сети. Сервер мог заснуть — подождите минуту и попробуйте снова.'); return; }
+      } catch (e) { tg?.showAlert(NETWORK_ERROR.replace(' и нажмите «Повторить»', ' и попробуйте снова')); return; }
     }
     qs = prepare(packCache[mode]);
   } else {
@@ -267,8 +277,8 @@ async function buy(packId) {
       });
     } else if (data.error === 'already_paid') {
       await refreshStatus(); tg.showAlert('Этот доступ у вас уже есть.');
-    } else { tg.showAlert('Ошибка: ' + (data.error || 'Не удалось создать счёт')); }
-  } catch (err) { tg.showAlert('Ошибка сети. Сервер мог заснуть — подождите минуту и попробуйте снова.'); }
+    } else { tg.showAlert(explain(data)); }
+  } catch (err) { tg.showAlert(NETWORK_ERROR.replace(' и нажмите «Повторить»', ' и попробуйте снова')); }
 }
 
 function renderQuestion() {
@@ -363,7 +373,7 @@ function finish() {
     $('disputedBlock').innerHTML = `<b>Самый спорный вопрос:</b><div class="q">«${d.q}»</div>Игрок 1: <b>${d.a1 ? 'ДА' : 'НЕТ'}</b> · Игрок 2: <b>${d.a2 ? 'ДА' : 'НЕТ'}</b>`;
   } else { $('disputedBlock').style.display = 'none'; }
   
-  const shareText = encodeURIComponent(`Мы прошли Треш-тест! 🔥\nНаш результат: ${percent}% совпадений (${state.matches} из ${state.played}).\nНаш титул: ${titleData.title}\n\nСлабо вас побить этот рекорд? 👇`);
+  const shareText = encodeURIComponent(`Мы прошли Треш-тест! 🔥\nНаш результат: ${percent}% совпадений (${state.matches} из ${state.played}).\nНаш титул: ${titleData.title}\n\nСлабо побить наш рекорд? 👇`);
   const shareUrl = `https://t.me/share/url?url=https://t.me/TreshCheckBot&text=${shareText}`;
   
   let shareBtn = document.getElementById('btnShare');
@@ -379,6 +389,7 @@ function finish() {
 
 
 $('modes').addEventListener('click', async (e) => {
+  if (e.target.id === 'btnRetry') { e.target.disabled = true; await refreshStatus(); return; }
   const btn = e.target.closest('.mode-btn'); if (!btn || btn.classList.contains('loading')) return;
   btn.classList.add('loading');
   try { await startGame(btn.dataset.mode); } finally { btn.classList.remove('loading'); }
