@@ -30,13 +30,13 @@ SUPPORT = db.cfg('SUPPORT_CONTACT', 'напишите администратор
 
 GAME_URL = 'https://kemin1337.github.io/miniature-happiness/'
 INIT_DATA_MAX_AGE = 7 * 24 * 3600
-VERSION = 'v4.2'
+VERSION = 'v4.3'
 
 # Платные паки. Цена — в звёздах (Telegram Stars). Сами вопросы лежат отдельно, в секретном файле (см. ниже).
 PACKS = {
-    'hard':    {'title': 'Хардкор',            'price': 149},
-    'family':  {'title': 'Семья и будущее',    'price': 99},
-    'secrets': {'title': 'Секреты и соцсети',  'price': 99},
+    'hard':    {'title': 'Хардкор',            'price': 50},
+    'family':  {'title': 'Семья и будущее',    'price': 25},
+    'secrets': {'title': 'Секреты и соцсети',  'price': 25},
 }
 BUNDLE_DISCOUNT = 0.25  # скидка на набор «все оставшиеся платные паки»
 
