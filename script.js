@@ -149,9 +149,9 @@ const FREE_PACKS = [
   { id: 'crazy',    emoji: '🤪', title: 'Безумные дилеммы',   desc: 'смешные и нелепые задания' }
 ];
 const PAID_PACKS = [
-  { id: 'hard',    emoji: '💀', title: 'Хардкор',            desc: 'треш, юмор, измена, деньги + босс', count: 44, price: 149 },
-  { id: 'family',  emoji: '💍', title: 'Семья и будущее',    desc: 'переезд, дети, свадьба, деньги',     count: 25, price: 99 },
-  { id: 'secrets', emoji: '🕵️', title: 'Секреты и соцсети',  desc: 'телефоны, пароли, бывшие, правда',   count: 25, price: 99 }
+  { id: 'hard',    emoji: '💀', title: 'Хардкор',            desc: 'треш, юмор, измена, деньги + босс', count: 44, price: 50 },
+  { id: 'family',  emoji: '💍', title: 'Семья и будущее',    desc: 'переезд, дети, свадьба, деньги',     count: 25, price: 25 },
+  { id: 'secrets', emoji: '🕵️', title: 'Секреты и соцсети',  desc: 'телефоны, пароли, бывшие, правда',   count: 25, price: 25 }
 ];
 
 const NEED_INLINE = 'Игра открыта не тем способом, поэтому покупка недоступна. Закройте её, напишите боту /start и нажмите кнопку «🚀 Открыть игру» в чате.';
